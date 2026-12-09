@@ -9,7 +9,8 @@ Differences from gumbel_az.py (build-edge-by-edge game):
   * 171 actions per move instead of 2, short episodes (T moves) instead of 171 moves;
   * max backup (--backup max): a node's Q is the best return seen through it, not the mean;
   * Gumbel root with m candidates and sequential halving over the simulation budget;
-  * an elite pool of distinct good graphs supplies the start states (as in PatternBoost).
+  * an elite pool of good graphs, distinct up to isomorphism, supplies the start states
+    (as in PatternBoost).
 """
 import argparse
 import heapq
@@ -20,6 +21,7 @@ import time
 from collections import deque
 
 import numpy as np
+import pynauty
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -214,10 +216,21 @@ def main():
     t0 = time.time()
     found = {"done": False}
 
+    def canonical_key(bits):
+        """Same key for isomorphic graphs (nauty certificate), so the pool keeps distinct shapes,
+        not relabelled copies of one graph."""
+        adj = {v: [] for v in range(n)}
+        for k in np.flatnonzero(bits):
+            u, v = int(scorer.iu[0][k]), int(scorer.iu[1][k])
+            adj[u].append(v)
+        return pynauty.certificate(pynauty.Graph(n, adjacency_dict=adj))
+
     def on_graph(bits, score, connected):
         if not connected:
             return
-        key = bits.tobytes()
+        if len(pool) >= args.pool and score <= pool[0][0]:
+            return
+        key = canonical_key(bits)
         if key not in in_pool and (len(pool) < args.pool or score > pool[0][0]):
             heapq.heappush(pool, (score, key, bits.copy()))
             in_pool.add(key)
