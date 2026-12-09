@@ -1,4 +1,4 @@
-"""Gumbel AlphaZero on a local-edit game (same conjecture/score as gumbel_az.py).
+"""Gumbel AlphaZero on a local-edit game. --problem picks the conjecture (problems.py).
 
 Game: start from a whole graph (one of the best graphs found so far, or a random tree), then
 make T moves; a move flips one of the n(n-1)/2 edges. The return of an episode is the BEST
@@ -26,7 +26,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from gumbel_az import Scorer
+from problems import PROBLEMS
 
 
 class Net(nn.Module):
@@ -176,6 +176,7 @@ def random_tree_bits(n, iu_index, rng):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--problem", choices=sorted(PROBLEMS), default="wagner")
     ap.add_argument("--n", type=int, default=19)
     ap.add_argument("--T", type=int, default=8, help="moves (edge flips) per episode")
     ap.add_argument("--sims", type=int, default=32)
@@ -203,7 +204,7 @@ def main():
     rng = random.Random(args.seed)
     torch.set_num_threads(1)
     n, T = args.n, args.T
-    scorer = Scorer(n)
+    scorer = PROBLEMS[args.problem](n)
     E = len(scorer.iu[0])
     iu_index = {(int(scorer.iu[0][k]), int(scorer.iu[1][k])): k for k in range(E)}
     net = Net(E, T)
@@ -240,8 +241,15 @@ def main():
             best["score"] = score
             edges = [list(map(int, (scorer.iu[0][k], scorer.iu[1][k]))) for k in range(E) if bits[k]]
             with open(args.out, "w") as f:
-                json.dump({"n": n, "score": float(score), "seconds": time.time() - t0, "edges": edges}, f)
-            if score > 1e-9:
+                json.dump({"problem": args.problem, "n": n, "score": float(score), "seconds": time.time() - t0,
+                           "edges": edges}, f)
+        if score > 1e-9:
+            exact, valid = scorer.exact(bits)
+            if valid and exact > 1e-9:
+                edges = [list(map(int, (scorer.iu[0][k], scorer.iu[1][k]))) for k in range(E) if bits[k]]
+                with open(args.out, "w") as f:
+                    json.dump({"problem": args.problem, "n": n, "score": float(exact), "seconds": time.time() - t0,
+                               "edges": edges}, f)
                 found["done"] = True
 
     search.on_graph = on_graph

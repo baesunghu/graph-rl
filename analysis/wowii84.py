@@ -9,8 +9,9 @@ import sys
 import networkx as nx
 
 
-def max_induced_tree(G):
+def max_induced_tree(G, budget=0):
     """Largest induced tree, by growing induced trees one vertex at a time.
+    budget > 0 stops after that many states and returns the best size found (a lower bound).
     A vertex can join the tree S iff it has exactly one neighbour in S (keeps it induced and acyclic)."""
     nodes = list(G)
     idx = {v: i for i, v in enumerate(nodes)}
@@ -27,6 +28,8 @@ def max_induced_tree(G):
         if S in seen:
             continue
         seen.add(S)
+        if budget and len(seen) > budget:
+            return best
         size = bin(S).count("1")
         best = max(best, size)
         if best == n:
