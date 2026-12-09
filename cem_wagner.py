@@ -7,6 +7,7 @@ Conjecture: every connected graph G on n vertices satisfies
 Score = sqrt(n-1) + 1 - lambda_1 - mu; a connected graph with score > 0 is a counterexample.
 
 A graph is built as a one-player game: decide each of the n(n-1)/2 edges in turn.
+Optional --entropy adds an entropy bonus so the policy does not collapse onto one graph.
 Each iteration samples a batch of games from the policy net, keeps the top
 `elite_frac` and trains on their decisions, and carries the top `super_frac`
 games into the next batch.
@@ -79,6 +80,8 @@ def main():
     ap.add_argument("--elite-frac", type=float, default=0.07)
     ap.add_argument("--super-frac", type=float, default=0.06)
     ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--entropy", type=float, default=0.0,
+                    help="weight of the entropy bonus: loss = BCE - entropy * mean policy entropy")
     ap.add_argument("--iters", type=int, default=100000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="best_graph.json")
@@ -116,7 +119,13 @@ def main():
         perm = torch.randperm(len(x))
         for i in range(0, len(x), 512):
             idx = perm[i:i + 512]
-            loss = bce(policy(x[idx]), y[idx])
+            logits = policy(x[idx])
+            loss = bce(logits, y[idx])
+            if args.entropy > 0:
+                # Bernoulli entropy H(p) = -(p log p + (1-p) log(1-p)), written via logits for stability
+                p = torch.sigmoid(logits)
+                ent = -(p * nn.functional.logsigmoid(logits) + (1 - p) * nn.functional.logsigmoid(-logits))
+                loss = loss - args.entropy * ent.mean()
             opt.zero_grad()
             loss.backward()
             opt.step()
