@@ -11,6 +11,8 @@ Changes from the two-player Gomoku search (omok-ai, 11x11_v2/v3/cpp/mcts_core_so
     before it enters sigma(q) or PUCT (the Gomoku code assumes q in [-1, 1]);
   * no win check / VCF / proven nodes; a node is terminal once every edge is decided and its
     value is the exact score;
+  * optional Dirichlet noise on the root prior (--dirichlet-frac) and an entropy bonus in the
+    policy loss (--entropy), both against the policy collapsing onto one graph;
   * root: Gumbel-top-k + sequential halving (Danihelka et al., ICLR 2022); below the root
     plain PUCT, as in the Gomoku v3 engine. Training target = softmax(logit + sigma(q)).
 """
@@ -156,13 +158,20 @@ class Search:
         if root.N == 0:
             root.N, root.W = 1, root.value
         g = np.random.gumbel(size=2) if self.a.gumbel_noise else np.zeros(2)
+        # Dirichlet on top of Gumbel (as in omok-ai v3, 2026-10-23): the move choice uses the
+        # noised prior; the training target below keeps the clean logits.
+        sel_logits = root.logits
+        if self.a.dirichlet_frac > 0:
+            noise = np.random.dirichlet([self.a.dirichlet_alpha] * 2)
+            mixed = (1 - self.a.dirichlet_frac) * root.prior + self.a.dirichlet_frac * noise
+            sel_logits = np.log(mixed + 1e-12)
         # m = 2 candidates, so sequential halving is a single phase: split the budget evenly.
         for k in range(self.a.sims):
             self.simulate(root, k % 2)
         vmix = root.q()
         q = [root.children[a].q() if a in root.children and root.children[a].N else vmix for a in (0, 1)]
         sig = np.array([self.sigma(root, q[a]) for a in (0, 1)])
-        chosen = int(np.argmax(g + root.logits + sig))
+        chosen = int(np.argmax(g + sel_logits + sig))
         z = root.logits + sig
         target = np.exp(z - z.max())
         return chosen, target / target.sum()
@@ -188,6 +197,9 @@ def main():
     ap.add_argument("--c-visit", type=float, default=50.0)
     ap.add_argument("--c-scale", type=float, default=1.0)
     ap.add_argument("--no-gumbel-noise", dest="gumbel_noise", action="store_false")
+    ap.add_argument("--dirichlet-alpha", type=float, default=0.3)
+    ap.add_argument("--dirichlet-frac", type=float, default=0.0, help="0 = no Dirichlet noise at the root")
+    ap.add_argument("--entropy", type=float, default=0.0, help="entropy bonus weight in the policy loss")
     ap.add_argument("--episodes-per-iter", type=int, default=8)
     ap.add_argument("--train-steps", type=int, default=50)
     ap.add_argument("--batch", type=int, default=256)
@@ -234,7 +246,10 @@ def main():
         for _ in range(args.train_steps):
             idx = torch.randint(len(X), (args.batch,))
             logits, v = net(X[idx])
-            loss = -(P[idx] * F.log_softmax(logits, -1)).sum(-1).mean() + F.mse_loss(v, Z[idx])
+            logp = F.log_softmax(logits, -1)
+            loss = -(P[idx] * logp).sum(-1).mean() + F.mse_loss(v, Z[idx])
+            if args.entropy > 0:
+                loss = loss + args.entropy * (logp.exp() * logp).sum(-1).mean()  # minus entropy
             opt.zero_grad()
             loss.backward()
             opt.step()
