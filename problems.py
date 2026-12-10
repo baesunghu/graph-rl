@@ -6,7 +6,7 @@ import math
 import networkx as nx
 import numpy as np
 
-from analysis.wowii84 import max_induced_tree
+from analysis.wowii84 import max_induced_tree, max_induced_tree_through
 
 
 class _Base:
@@ -85,4 +85,56 @@ class Wowii84(_Base):
         return self.score(bits, budget=0, tiebreak=0.0)
 
 
-PROBLEMS = {"wagner": Wagner, "wowii84": Wowii84}
+class Wowii84Lonely(_Base):
+    """Search for the route to a WOWII 84 counterexample found in the n <= 9 data (README):
+    a graph H with tree(H) = 2 rad(H) - 1 and a "lonely" vertex v that lies in no induced tree
+    of more than 2 rad(H) - 2 vertices. Hanging a leaf on v then gives G with
+    tree(G) <= 2 rad(H) - 1 <= 2 rad(G) - 1, a counterexample.
+
+    With a = 2 rad - 1 - tree and b = 2 rad - 2 - min_v t_v (t_v = largest induced tree through v),
+    BOTH must be >= 0, so the search score is min(a, 0) + min(b, 0) - tiebreak * (diam - rad):
+    at most 0, and (up to the tie-break) 0 exactly when both conditions hold. A plain a + b
+    would let a big b pay for a < 0, which is not a counterexample.
+    Shortcuts: tree >= diam + 1, so a graph with diam + 1 > 2 rad is scored by that bound only,
+    and t_v is computed only when tree <= 2 rad.
+    exact() builds G = H + leaf on the most lonely vertex and returns WOWII 84's own score on G
+    (no budget, no tie-break); only that decides a counterexample."""
+
+    def __init__(self, n, budget=20000, tiebreak=0.01):
+        super().__init__(n)
+        self.budget = budget
+        self.tiebreak = tiebreak
+
+    def _parts(self, G, budget):
+        ecc = nx.eccentricity(G)
+        rad, diam = min(ecc.values()), max(ecc.values())
+        return rad, diam
+
+    def score(self, bits):
+        G = nx.from_numpy_array(self.graph(bits))
+        comps = nx.number_connected_components(G)
+        if comps > 1:
+            return -5.0 - comps, False
+        rad, diam = self._parts(G, self.budget)
+        tb = -self.tiebreak * (diam - rad)
+        if diam + 1 > 2 * rad:
+            return min((2 * rad - 1) - (diam + 1), 0) - 2 + tb, True
+        tree = max_induced_tree(G, budget=self.budget)
+        if tree > 2 * rad:
+            return min((2 * rad - 1) - tree, 0) - 2 + tb, True
+        tmin = min(max_induced_tree_through(G, v, budget=self.budget) for v in G)
+        return min(2 * rad - 1 - tree, 0) + min(2 * rad - 2 - tmin, 0) + tb, True
+
+    def exact(self, bits):
+        G = nx.from_numpy_array(self.graph(bits))
+        if not nx.is_connected(G):
+            return -1.0, False
+        tv = {v: max_induced_tree_through(G, v) for v in G}
+        v = min(tv, key=tv.get)
+        leaf = self.n
+        G.add_edge(v, leaf)
+        rad = nx.radius(G)
+        return 2 * rad / 1 - max_induced_tree(G), True
+
+
+PROBLEMS = {"wagner": Wagner, "wowii84": Wowii84, "wowii84_lonely": Wowii84Lonely}

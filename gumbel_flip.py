@@ -174,6 +174,19 @@ def random_tree_bits(n, iu_index, rng):
     return bits
 
 
+def random_cycle_bits(n, iu_index, rng, chords=2):
+    bits = np.zeros(len(iu_index), dtype=np.float32)
+    order = list(range(n))
+    rng.shuffle(order)
+    for i in range(n):
+        u, v = order[i], order[(i + 1) % n]
+        bits[iu_index[(min(u, v), max(u, v))]] = 1.0
+    for _ in range(rng.randrange(chords + 1)):
+        u, v = rng.sample(range(n), 2)
+        bits[iu_index[(min(u, v), max(u, v))]] = 1.0
+    return bits
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--problem", choices=sorted(PROBLEMS), default="wagner")
@@ -188,13 +201,17 @@ def main():
     ap.add_argument("--dirichlet-alpha", type=float, default=0.03)
     ap.add_argument("--dirichlet-frac", type=float, default=0.0)
     ap.add_argument("--pool", type=int, default=200, help="elite pool size (distinct graphs)")
-    ap.add_argument("--p-fresh", type=float, default=0.2, help="chance an episode starts from a random tree")
+    ap.add_argument("--p-fresh", type=float, default=0.2, help="chance an episode starts from a fresh random graph")
+    ap.add_argument("--start", choices=["tree", "cycle"], default="tree",
+                    help="fresh start graph: a random tree, or a random Hamiltonian cycle plus a few chords")
     ap.add_argument("--episodes-per-iter", type=int, default=8)
     ap.add_argument("--train-steps", type=int, default=30)
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--buffer", type=int, default=400)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--hours", type=float, default=2.0)
+    ap.add_argument("--exact-above", type=float, default=1e-9,
+                    help="run the exact counterexample check on graphs whose search score is above this")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="best_flip.json")
     args = ap.parse_args()
@@ -243,7 +260,7 @@ def main():
             with open(args.out, "w") as f:
                 json.dump({"problem": args.problem, "n": n, "score": float(score), "seconds": time.time() - t0,
                            "edges": edges}, f)
-        if score > 1e-9:
+        if score > args.exact_above:
             exact, valid = scorer.exact(bits)
             if valid and exact > 1e-9:
                 edges = [list(map(int, (scorer.iu[0][k], scorer.iu[1][k]))) for k in range(E) if bits[k]]
@@ -262,7 +279,8 @@ def main():
             if pool and rng.random() > args.p_fresh:
                 start = rng.choice(pool)[2].copy()
             else:
-                start = random_tree_bits(n, iu_index, rng)
+                start = (random_cycle_bits(n, iu_index, rng) if args.start == "cycle"
+                         else random_tree_bits(n, iu_index, rng))
             node = Node(start, T)
             traj = []
             while node.left > 0:

@@ -49,6 +49,37 @@ def max_induced_tree(G, budget=0):
     return best
 
 
+def max_induced_tree_through(G, v, budget=0):
+    """Largest induced tree that contains vertex v (same growth rule as max_induced_tree)."""
+    nodes = list(G)
+    idx = {u: i for i, u in enumerate(nodes)}
+    nb = [0] * len(nodes)
+    for a, b in G.edges():
+        nb[idx[a]] |= 1 << idx[b]
+        nb[idx[b]] |= 1 << idx[a]
+    best, seen, stack = 1, set(), [1 << idx[v]]
+    while stack:
+        S = stack.pop()
+        if S in seen:
+            continue
+        seen.add(S)
+        if budget and len(seen) > budget:
+            return best
+        best = max(best, bin(S).count("1"))
+        frontier, T = 0, S
+        while T:
+            b = T & -T
+            frontier |= nb[b.bit_length() - 1]
+            T ^= b
+        frontier &= ~S
+        while frontier:
+            b = frontier & -frontier
+            frontier ^= b
+            if bin(nb[b.bit_length() - 1] & S).count("1") == 1:
+                stack.append(S | b)
+    return best
+
+
 def score(G):
     """Exact score. Shortcut (see README): a shortest path between two vertices at distance
     diam(G) is an induced path, so tree >= diam + 1 >= rad + 1. Hence delta >= 2 gives
