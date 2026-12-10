@@ -222,8 +222,9 @@ def main():
     torch.set_num_threads(1)
     n, T = args.n, args.T
     scorer = PROBLEMS[args.problem](n)
-    E = len(scorer.iu[0])
-    iu_index = {(int(scorer.iu[0][k]), int(scorer.iu[1][k])): k for k in range(E)}
+    graph_problem = hasattr(scorer, "iu")
+    E = len(scorer.iu[0]) if graph_problem else scorer.E
+    iu_index = {(int(scorer.iu[0][k]), int(scorer.iu[1][k])): k for k in range(E)} if graph_problem else None
     net = Net(E, T)
     opt = torch.optim.Adam(net.parameters(), lr=args.lr)
     search = Search(net, scorer, E, T, args)
@@ -237,11 +238,18 @@ def main():
     def canonical_key(bits):
         """Same key for isomorphic graphs (nauty certificate), so the pool keeps distinct shapes,
         not relabelled copies of one graph."""
+        if not graph_problem:
+            return scorer.key(bits)
         adj = {v: [] for v in range(n)}
         for k in np.flatnonzero(bits):
             u, v = int(scorer.iu[0][k]), int(scorer.iu[1][k])
             adj[u].append(v)
         return pynauty.certificate(pynauty.Graph(n, adjacency_dict=adj))
+
+    def describe(bits):
+        if not graph_problem:
+            return scorer.describe(bits)
+        return {"edges": [list(map(int, (scorer.iu[0][k], scorer.iu[1][k]))) for k in range(E) if bits[k]]}
 
     def on_graph(bits, score, connected):
         if not connected:
@@ -256,10 +264,9 @@ def main():
                 in_pool.discard(heapq.heappop(pool)[1])
         if score > best["score"]:
             best["score"] = score
-            edges = [list(map(int, (scorer.iu[0][k], scorer.iu[1][k]))) for k in range(E) if bits[k]]
             with open(args.out, "w") as f:
                 json.dump({"problem": args.problem, "n": n, "score": float(score), "seconds": time.time() - t0,
-                           "edges": edges}, f)
+                           **describe(bits)}, f)
         if score > args.exact_above:
             exact, valid = scorer.exact(bits)
             if valid and exact > 1e-9:
@@ -278,6 +285,8 @@ def main():
         for _ in range(args.episodes_per_iter):
             if pool and rng.random() > args.p_fresh:
                 start = rng.choice(pool)[2].copy()
+            elif not graph_problem:
+                start = scorer.fresh(rng)
             else:
                 start = (random_cycle_bits(n, iu_index, rng) if args.start == "cycle"
                          else random_tree_bits(n, iu_index, rng))

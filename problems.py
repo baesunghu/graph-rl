@@ -137,4 +137,61 @@ class Wowii84Lonely(_Base):
         return 2 * rad / 1 - max_induced_tree(G), True
 
 
-PROBLEMS = {"wagner": Wagner, "wowii84": Wowii84, "wowii84_lonely": Wowii84Lonely}
+class SidonSquares:
+    """Erdős #773: a large Sidon subset A of {1^2, ..., N^2} (a^2 + b^2 = c^2 + d^2 with a, b, c, d in A
+    forces {a, b} = {c, d}; a = b allowed). The state is the indicator of A over x = 1..N, one move
+    adds or removes one x (the same flip game as for graphs, with N actions instead of n(n-1)/2).
+    score = |A| - penalty * V, V = sum over sums s of (pairs of A giving s) - 1, so a valid set
+    (V = 0) scores its size. "valid" plays the role of "connected" in gumbel_flip.py: only valid
+    sets enter the elite pool and the best file. There is no counterexample to detect: the goal
+    is a lower bound, compared with OEIS A390813 (N <= 68) and with sidon_squares_sa.c."""
+
+    def __init__(self, n, penalty=1.5):
+        self.n, self.E, self.penalty = n, n, penalty
+        self.sq = (np.arange(1, n + 1, dtype=np.int64)) ** 2
+        self.cache = {}
+
+    def violations(self, xs):
+        s = self.sq[xs]
+        i, j = np.triu_indices(len(s))
+        _, c = np.unique(s[i] + s[j], return_counts=True)
+        return int((c - 1).sum())
+
+    def __call__(self, bits):
+        key = bits.tobytes()
+        out = self.cache.get(key)
+        if out is None:
+            xs = np.flatnonzero(bits)
+            v = self.violations(xs) if len(xs) else 0
+            out = (len(xs) - self.penalty * v, v == 0)
+            if len(self.cache) > 200000:
+                self.cache.clear()
+            self.cache[key] = out
+        return out
+
+    def exact(self, bits):
+        return 0.0, False  # nothing to certify: a lower bound, not a counterexample
+
+    def key(self, bits):
+        return bits.tobytes()
+
+    def describe(self, bits):
+        return {"set": [int(x) + 1 for x in np.flatnonzero(bits)], "verified_sidon": self.violations(np.flatnonzero(bits)) == 0}
+
+    def fresh(self, rng):
+        """A random maximal Sidon set: insert x in random order when it creates no repeated sum."""
+        bits = np.zeros(self.n, dtype=np.float32)
+        sums, chosen = set(), []
+        order = list(range(self.n))
+        rng.shuffle(order)
+        for x in order:
+            new = [int(self.sq[x] + self.sq[y]) for y in chosen] + [int(2 * self.sq[x])]
+            if len(set(new)) == len(new) and not sums.intersection(new):
+                sums.update(new)
+                chosen.append(x)
+                bits[x] = 1.0
+        return bits
+
+
+PROBLEMS = {"wagner": Wagner, "wowii84": Wowii84, "wowii84_lonely": Wowii84Lonely,
+            "sidon_squares": SidonSquares}
