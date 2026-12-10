@@ -100,3 +100,10 @@ CEM(바닐라 3회, 엔트로피 0.1)은 모두 점수 −0.4803인 "별 3개를
    a₂ ≁ b₁, b₂, a₃ ~ z → ℓ–u–a₁–a₂–a₃–z;  그 외 a₃ ~ b₂ → ℓ–u–a₁–a₂–a₃ + b₂ (a₃에);
    네 간선 a₂b₁, a₂b₂, a₃b₂, a₃z 모두 없음 → a₃–a₂–a₁–b₁–b₂–z.
    모든 경우 크기 6 = 2·rad 인 유도 트리. ∎
+
+## Erdős #773 (정수론): {1², 2², …, N²} 안의 가장 큰 Sidon 집합
+
+- `numtheory/sidon_squares_exact.c`: 분기한정 전수 탐색 (Sidon 정의는 formal-conjectures와 같이 a = b 포함).
+  N = 1..43 의 정확한 값 (`numtheory/sidon_squares_exact_N1-43.txt`).
+- OEIS **A390813** 과 N = 1..43 전부 일치 (A390813은 2025년 11월 등록, n ≤ 68까지 알려짐).
+- log a(N) / log N: N = 10, 20, 40, 68 에서 0.954, 0.856, 0.838, 0.821 로 감소 중.
