@@ -17,7 +17,7 @@
 
 #define MAXC 256
 #define MAXL 2048
-static int M, N, K, C, L;
+static int M, N, K, C, L, WEAK;  /* WEAK: only the first player (0) can win; a weak draw implies a draw */
 static int line_cells[MAXL][16];
 static int cell_lines[MAXC][64], ncl[MAXC];
 static int cnt[2][MAXL];          /* stones of each player in each line */
@@ -75,12 +75,12 @@ static int pairing(int att, int empties) {
 static int solve(int p, int empties, int alpha, int beta) {
     nodes++;
     int c1;
-    if (completing(p, &c1)) return 1;
+    if ((!WEAK || p == 0) && completing(p, &c1)) return 1;
     if (empties == 0) return 0;
-    int oc, no = completing(!p, &oc);
+    int oc = -1, no = (!WEAK || p == 1) ? completing(!p, &oc) : 0;
     if (no == 2) return -1;
-    if (beta > 0 && pairing(p, empties)) { beta = 0; if (alpha >= 0) return 0; }   /* p cannot win */
-    if (alpha < 0 && pairing(!p, empties)) { alpha = 0; if (beta <= 0) return 0; } /* p cannot lose */
+    if (beta > 0 && (WEAK && p == 1 ? 1 : pairing(p, empties))) { beta = 0; if (alpha >= 0) return 0; }   /* p cannot win */
+    if (alpha < 0 && (WEAK && p == 0 ? 1 : pairing(!p, empties))) { alpha = 0; if (beta <= 0) return 0; } /* p cannot lose */
     TT *e = &tt[hsh & ttmask];
     if (e->key == hsh) {
         if (e->lo >= beta) return e->lo;
@@ -96,8 +96,8 @@ static int solve(int p, int empties, int alpha, int beta) {
         for (int c = 0; c < C; c++) if (board[c] < 0) {
             int s = 0, live = 0;
             for (int i = 0; i < ncl[c]; i++) { int l = cell_lines[c][i];
-                if (cnt[!p][l] == 0) { live = 1; s += 1 + 4 * cnt[p][l] * cnt[p][l]; }
-                if (cnt[p][l] == 0) { live = 1; s += 1 + 3 * cnt[!p][l] * cnt[!p][l]; } }
+                if (cnt[!p][l] == 0 && (!WEAK || p == 0)) { live = 1; s += 1 + 4 * cnt[p][l] * cnt[p][l]; }
+                if (cnt[p][l] == 0 && (!WEAK || p == 1)) { live = 1; s += 1 + 3 * cnt[!p][l] * cnt[!p][l]; } }
             if (live) { moves[nm] = c; sc[nm++] = s; }
         }
         if (nm == 0) return 0;  /* no open line for anyone */
@@ -123,9 +123,10 @@ static int solve(int p, int empties, int alpha, int beta) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 4) { fprintf(stderr, "usage: %s m n k [tt_log2]\n", argv[0]); return 1; }
+    if (argc < 4) { fprintf(stderr, "usage: %s m n k [tt_log2] [weak]\n", argv[0]); return 1; }
     M = atoi(argv[1]); N = atoi(argv[2]); K = atoi(argv[3]);
     int tl = argc > 4 ? atoi(argv[4]) : 25;
+    WEAK = argc > 5 ? atoi(argv[5]) : 0;
     C = M * N;
     int d[4][2] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
     for (int r = 0; r < M; r++) for (int c = 0; c < N; c++) for (int t = 0; t < 4; t++) {
@@ -148,7 +149,7 @@ int main(int argc, char **argv) {
     ttmask = (1ULL << tl) - 1; tt = calloc(1ULL << tl, sizeof(TT));
     clock_t t0 = clock();
     int v = solve(0, C, -1, 1);
-    printf("(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  syms=%d  %.1fs\n", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
+    printf("%s(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  syms=%d  %.1fs\n", WEAK ? "weak " : "", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
            nodes, pair_hits, pair_calls, NS, (double)(clock() - t0) / CLOCKS_PER_SEC);
     return 0;
 }
