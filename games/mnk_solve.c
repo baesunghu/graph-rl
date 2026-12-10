@@ -72,6 +72,41 @@ static int pairing(int att, int empties) {
     return 1;
 }
 
+
+/* Optional move ordering by the Gumbel-trained policy net (mnk_gumbel.py --export).
+   Only used at nodes within NETD plies of the root, where ordering matters most. */
+static int NL, co[16], ci[16], kh[16]; static float *Wt[16], *Bs[16];
+static int NETD; static long long net_calls;
+static int load_net(const char *path) {
+    FILE *f = fopen(path, "rb"); if (!f) return 0;
+    if (fread(&NL, 4, 1, f) != 1) return 0;
+    for (int i = 0; i < NL; i++) { int sh[4]; if (fread(sh, 4, 4, f) != 4) return 0;
+        co[i] = sh[0]; ci[i] = sh[1]; kh[i] = sh[2];
+        size_t nw = (size_t)sh[0] * sh[1] * sh[2] * sh[3];
+        Wt[i] = malloc(nw * 4); Bs[i] = malloc(sh[0] * 4);
+        if (fread(Wt[i], 4, nw, f) != nw || fread(Bs[i], 4, sh[0], f) != (size_t)sh[0]) return 0; }
+    fclose(f); return 1;
+}
+static void conv(int l, const float *in, float *out) {   /* same padding, zero outside the board */
+    int k = kh[l], pd = k / 2;
+    for (int o = 0; o < co[l]; o++) for (int r = 0; r < M; r++) for (int c = 0; c < N; c++) {
+        float s = Bs[l][o];
+        for (int i = 0; i < ci[l]; i++) for (int a = 0; a < k; a++) { int rr = r + a - pd; if (rr < 0 || rr >= M) continue;
+            for (int b = 0; b < k; b++) { int cc = c + b - pd; if (cc < 0 || cc >= N) continue;
+                s += Wt[l][((o * ci[l] + i) * k + a) * k + b] * in[(i * M + rr) * N + cc]; } }
+        out[(o * M + r) * N + c] = s; }
+}
+static void net_logits(int p, float *logit) {
+    static float x[4 * MAXC], h[64 * MAXC], t[64 * MAXC];
+    net_calls++;
+    for (int c = 0; c < C; c++) { x[c] = board[c] == p; x[C + c] = board[c] == !p; x[2 * C + c] = 1; x[3 * C + c] = K / 10.0f; }
+    conv(0, x, h); for (int i = 0; i < co[0] * C; i++) if (h[i] < 0) h[i] = 0;
+    for (int l = 1; l < NL - 1; l++) { conv(l, h, t);
+        int res = (l - 1) % 2;   /* body index i = l - 1; odd i adds the skip connection */
+        for (int i = 0; i < co[l] * C; i++) { float v = t[i] > 0 ? t[i] : 0; h[i] = res ? v + h[i] : v; } }
+    conv(NL - 1, h, logit);
+}
+
 static int solve(int p, int empties, int alpha, int beta) {
     nodes++;
     int c1;
@@ -101,6 +136,8 @@ static int solve(int p, int empties, int alpha, int beta) {
             if (live) { moves[nm] = c; sc[nm++] = s; }
         }
         if (nm == 0) return 0;  /* no open line for anyone */
+        if (NL && C - empties < NETD) { float lg[MAXC]; net_logits(p, lg);
+            for (int i = 0; i < nm; i++) sc[i] = (int)(lg[moves[i]] * 1000); }
         for (int i = 1; i < nm; i++) { int m = moves[i], s = sc[i], j = i;
             while (j > 0 && sc[j - 1] < s) { moves[j] = moves[j - 1]; sc[j] = sc[j - 1]; j--; }
             moves[j] = m; sc[j] = s; }
@@ -123,10 +160,11 @@ static int solve(int p, int empties, int alpha, int beta) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 4) { fprintf(stderr, "usage: %s m n k [tt_log2] [weak]\n", argv[0]); return 1; }
+    if (argc < 4) { fprintf(stderr, "usage: %s m n k [tt_log2] [weak] [net.bin depth]\n", argv[0]); return 1; }
     M = atoi(argv[1]); N = atoi(argv[2]); K = atoi(argv[3]);
     int tl = argc > 4 ? atoi(argv[4]) : 25;
     WEAK = argc > 5 ? atoi(argv[5]) : 0;
+    if (argc > 7) { NETD = atoi(argv[7]); if (!load_net(argv[6])) { fprintf(stderr, "cannot load net %s\n", argv[6]); return 1; } }
     C = M * N;
     int d[4][2] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
     for (int r = 0; r < M; r++) for (int c = 0; c < N; c++) for (int t = 0; t < 4; t++) {
@@ -149,7 +187,7 @@ int main(int argc, char **argv) {
     ttmask = (1ULL << tl) - 1; tt = calloc(1ULL << tl, sizeof(TT));
     clock_t t0 = clock();
     int v = solve(0, C, -1, 1);
-    printf("%s(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  syms=%d  %.1fs\n", WEAK ? "weak " : "", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
-           nodes, pair_hits, pair_calls, NS, (double)(clock() - t0) / CLOCKS_PER_SEC);
+    printf("%s(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  syms=%d  net_calls=%lld  %.1fs\n", WEAK ? "weak " : "", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
+           nodes, pair_hits, pair_calls, NS, net_calls, (double)(clock() - t0) / CLOCKS_PER_SEC);
     return 0;
 }
