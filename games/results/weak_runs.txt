@@ -1,0 +1,8 @@
+weak (8,5,5): draw  nodes=271842374  pairing 118217916/270187193  syms=4  190.5s
+weak (9,5,5) timeout 7200s
+Terminated
+weak (11,5,5) timeout 7200s
+Terminated
+weak (10,5,5) timeout 7200s
+weak (7,7,5) timeout 7200s
+weak (8,8,5) timeout 7200s

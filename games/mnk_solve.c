@@ -76,7 +76,7 @@ static int pairing(int att, int empties) {
 /* Optional move ordering by the Gumbel-trained policy net (mnk_gumbel.py --export).
    Only used at nodes within NETD plies of the root, where ordering matters most. */
 static int NL, co[16], ci[16], kh[16]; static float *Wt[16], *Bs[16];
-static int NETD; static long long net_calls;
+static int NETD; static float NETW = 1000; static long long net_calls;  /* score = heuristic + NETW * logit */
 static int load_net(const char *path) {
     FILE *f = fopen(path, "rb"); if (!f) return 0;
     if (fread(&NL, 4, 1, f) != 1) return 0;
@@ -137,7 +137,10 @@ static int solve(int p, int empties, int alpha, int beta) {
         }
         if (nm == 0) return 0;  /* no open line for anyone */
         if (NL && C - empties < NETD) { float lg[MAXC]; net_logits(p, lg);
-            for (int i = 0; i < nm; i++) sc[i] = (int)(lg[moves[i]] * 1000); }
+            for (int i = 0; i < nm; i++) sc[i] += (int)(lg[moves[i]] * NETW);
+            for (int i = 1; i < nm; i++) { int m = moves[i], s = sc[i], j = i;
+                while (j > 0 && sc[j - 1] < s) { moves[j] = moves[j - 1]; sc[j] = sc[j - 1]; j--; }
+                moves[j] = m; sc[j] = s; } }
         for (int i = 1; i < nm; i++) { int m = moves[i], s = sc[i], j = i;
             while (j > 0 && sc[j - 1] < s) { moves[j] = moves[j - 1]; sc[j] = sc[j - 1]; j--; }
             moves[j] = m; sc[j] = s; }
@@ -160,10 +163,11 @@ static int solve(int p, int empties, int alpha, int beta) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 4) { fprintf(stderr, "usage: %s m n k [tt_log2] [weak] [net.bin depth]\n", argv[0]); return 1; }
+    if (argc < 4) { fprintf(stderr, "usage: %s m n k [tt_log2] [weak] [net.bin depth [weight]]\n", argv[0]); return 1; }
     M = atoi(argv[1]); N = atoi(argv[2]); K = atoi(argv[3]);
     int tl = argc > 4 ? atoi(argv[4]) : 25;
     WEAK = argc > 5 ? atoi(argv[5]) : 0;
+    if (argc > 8) NETW = atof(argv[8]);
     if (argc > 7) { NETD = atoi(argv[7]); if (!load_net(argv[6])) { fprintf(stderr, "cannot load net %s\n", argv[6]); return 1; } }
     C = M * N;
     int d[4][2] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
