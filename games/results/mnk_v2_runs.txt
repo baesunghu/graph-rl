@@ -1,0 +1,7 @@
+(8,4,4): draw  nodes=10592107  pairing 2220943/6675388  syms=4  6.6s
+(9,4,4): first player wins  nodes=477880197  pairing 108691041/343525245  syms=4  279.5s
+(6,6,5): draw  nodes=27926094  pairing 4539032/21907198  syms=8  19.3s
+(10 4 4) timeout 900s
+(5,5,5): draw  nodes=1  pairing 2/2  syms=8  0.0s
+(6,5,5): draw  nodes=1325  pairing 574/582  syms=4  0.0s
+(7,5,5): draw  nodes=8532705  pairing 2095577/7334549  syms=4  5.9s

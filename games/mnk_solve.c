@@ -23,6 +23,8 @@ static int cell_lines[MAXC][64], ncl[MAXC];
 static int cnt[2][MAXL];          /* stones of each player in each line */
 static signed char board[MAXC];   /* -1 empty, 0/1 player */
 static uint64_t zob[2][MAXC], hsh;
+static int NS, sym[8][MAXC];        /* board symmetries as cell permutations */
+static uint64_t hs[8];               /* hash of the position under each symmetry */
 static long long nodes;
 
 typedef struct { uint64_t key; signed char lo, hi; } TT;
@@ -30,8 +32,9 @@ static TT *tt; static uint64_t ttmask;
 
 static uint64_t rnd(void) { static uint64_t s = 0x9E3779B97F4A7C15ULL; s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; }
 
-static void place(int c, int p) { board[c] = p; hsh ^= zob[p][c]; for (int i = 0; i < ncl[c]; i++) cnt[p][cell_lines[c][i]]++; }
-static void undo(int c, int p)  { board[c] = -1; hsh ^= zob[p][c]; for (int i = 0; i < ncl[c]; i++) cnt[p][cell_lines[c][i]]--; }
+static void rehash(void) { hsh = hs[0]; for (int t = 1; t < NS; t++) if (hs[t] < hsh) hsh = hs[t]; }
+static void place(int c, int p) { board[c] = p; for (int t = 0; t < NS; t++) hs[t] ^= zob[p][sym[t][c]]; rehash(); for (int i = 0; i < ncl[c]; i++) cnt[p][cell_lines[c][i]]++; }
+static void undo(int c, int p)  { board[c] = -1; for (int t = 0; t < NS; t++) hs[t] ^= zob[p][sym[t][c]]; rehash(); for (int i = 0; i < ncl[c]; i++) cnt[p][cell_lines[c][i]]--; }
 
 /* empty cells completing a line for player p; returns how many distinct (up to 2) */
 static int completing(int p, int *first) {
@@ -43,6 +46,32 @@ static int completing(int p, int *first) {
     *first = found; return found >= 0;
 }
 
+
+/* Pairing certificate (Hales-Jewett style): if every line with no stone of blk can be given two
+   empty cells of its own, disjoint from every other line's, then blk can always answer att's
+   stone in such a pair with the other cell of the pair, so att never completes a line, whoever
+   is to move. Checked by bipartite b-matching (lines need 2, cells give 1). */
+static int ol[MAXL], nol, owner[MAXC], vis[MAXC], stamp;
+static int augment(int li) {
+    int l = ol[li];
+    for (int j = 0; j < K; j++) { int c = line_cells[l][j];
+        if (board[c] >= 0 || vis[c] == stamp) continue;
+        vis[c] = stamp;
+        if (owner[c] < 0 || augment(owner[c])) { owner[c] = li; return 1; } }
+    return 0;
+}
+static long long pair_calls, pair_hits;
+static int pairing(int att, int empties) {
+    int blk = !att; nol = 0;
+    for (int l = 0; l < L; l++) if (cnt[blk][l] == 0) { if (K - cnt[att][l] < 2) return 0; ol[nol++] = l; }
+    if (2 * nol > empties) return 0;
+    pair_calls++;
+    for (int c = 0; c < C; c++) owner[c] = -1;
+    for (int i = 0; i < nol; i++) for (int r = 0; r < 2; r++) { stamp++; if (!augment(i)) return 0; }
+    pair_hits++;
+    return 1;
+}
+
 static int solve(int p, int empties, int alpha, int beta) {
     nodes++;
     int c1;
@@ -50,6 +79,8 @@ static int solve(int p, int empties, int alpha, int beta) {
     if (empties == 0) return 0;
     int oc, no = completing(!p, &oc);
     if (no == 2) return -1;
+    if (beta > 0 && pairing(p, empties)) { beta = 0; if (alpha >= 0) return 0; }   /* p cannot win */
+    if (alpha < 0 && pairing(!p, empties)) { alpha = 0; if (beta <= 0) return 0; } /* p cannot lose */
     TT *e = &tt[hsh & ttmask];
     if (e->key == hsh) {
         if (e->lo >= beta) return e->lo;
@@ -105,11 +136,19 @@ int main(int argc, char **argv) {
         L++;
     }
     for (int c = 0; c < C; c++) { board[c] = -1; zob[0][c] = rnd(); zob[1][c] = rnd(); }
-    hsh = rnd() | 1;  /* nonzero, so an empty table slot (key 0) never matches */
+    { uint64_t h0 = rnd() | 1;  /* nonzero, so an empty table slot (key 0) never matches */
+      NS = 0;
+      for (int t = 0; t < 8; t++) {
+          int tr = t & 4; if (tr && M != N) continue;   /* transposes only on square boards */
+          for (int r = 0; r < M; r++) for (int c = 0; c < N; c++) {
+              int rr = (t & 1) ? M - 1 - r : r, cc = (t & 2) ? N - 1 - c : c;
+              sym[NS][r * N + c] = tr ? cc * N + rr : rr * N + cc; }
+          hs[NS++] = h0; }
+      hsh = h0; }
     ttmask = (1ULL << tl) - 1; tt = calloc(1ULL << tl, sizeof(TT));
     clock_t t0 = clock();
     int v = solve(0, C, -1, 1);
-    printf("(%d,%d,%d): %s  nodes=%lld  %.1fs\n", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
-           nodes, (double)(clock() - t0) / CLOCKS_PER_SEC);
+    printf("(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  syms=%d  %.1fs\n", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
+           nodes, pair_hits, pair_calls, NS, (double)(clock() - t0) / CLOCKS_PER_SEC);
     return 0;
 }
