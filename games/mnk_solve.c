@@ -1,0 +1,115 @@
+/* Exact solver for the (m,n,k)-game: two players alternately place stones on an m-by-n board,
+   the first to get k in a row (horizontal, vertical or diagonal) wins; a full board is a draw.
+   Negamax over values {-1, 0, +1} (loss / draw / win for the side to move) with alpha-beta,
+   a Zobrist transposition table, and three sound reductions:
+     * if the side to move can complete a line, it wins;
+     * if the opponent has two different completing cells, the side to move loses;
+       if it has one, that cell is the only move;
+     * a cell that lies in no line still open for either player is "dead": a stone there is a
+       pass, and an extra stone never hurts its owner in this game, so dead cells are skipped
+       while any live cell exists; with no open line left the game is a draw.
+   Usage: ./mnk_solve m n k   ->  prints the value for the first player. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <time.h>
+
+#define MAXC 256
+#define MAXL 2048
+static int M, N, K, C, L;
+static int line_cells[MAXL][16];
+static int cell_lines[MAXC][64], ncl[MAXC];
+static int cnt[2][MAXL];          /* stones of each player in each line */
+static signed char board[MAXC];   /* -1 empty, 0/1 player */
+static uint64_t zob[2][MAXC], hsh;
+static long long nodes;
+
+typedef struct { uint64_t key; signed char lo, hi; } TT;
+static TT *tt; static uint64_t ttmask;
+
+static uint64_t rnd(void) { static uint64_t s = 0x9E3779B97F4A7C15ULL; s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; }
+
+static void place(int c, int p) { board[c] = p; hsh ^= zob[p][c]; for (int i = 0; i < ncl[c]; i++) cnt[p][cell_lines[c][i]]++; }
+static void undo(int c, int p)  { board[c] = -1; hsh ^= zob[p][c]; for (int i = 0; i < ncl[c]; i++) cnt[p][cell_lines[c][i]]--; }
+
+/* empty cells completing a line for player p; returns how many distinct (up to 2) */
+static int completing(int p, int *first) {
+    int found = -1;
+    for (int l = 0; l < L; l++) if (cnt[p][l] == K - 1 && cnt[!p][l] == 0) {
+        for (int j = 0; j < K; j++) { int c = line_cells[l][j]; if (board[c] < 0) {
+            if (found < 0) found = c; else if (c != found) { *first = found; return 2; } } }
+    }
+    *first = found; return found >= 0;
+}
+
+static int solve(int p, int empties, int alpha, int beta) {
+    nodes++;
+    int c1;
+    if (completing(p, &c1)) return 1;
+    if (empties == 0) return 0;
+    int oc, no = completing(!p, &oc);
+    if (no == 2) return -1;
+    TT *e = &tt[hsh & ttmask];
+    if (e->key == hsh) {
+        if (e->lo >= beta) return e->lo;
+        if (e->hi <= alpha) return e->hi;
+        if (e->lo == e->hi) return e->lo;
+        if (e->lo > alpha) alpha = e->lo;
+        if (e->hi < beta) beta = e->hi;
+    }
+    int a0 = alpha, b0 = beta;
+    int moves[MAXC], sc[MAXC], nm = 0;
+    if (no == 1) { moves[nm] = oc; sc[nm++] = 0; }
+    else {
+        for (int c = 0; c < C; c++) if (board[c] < 0) {
+            int s = 0, live = 0;
+            for (int i = 0; i < ncl[c]; i++) { int l = cell_lines[c][i];
+                if (cnt[!p][l] == 0) { live = 1; s += 1 + 4 * cnt[p][l] * cnt[p][l]; }
+                if (cnt[p][l] == 0) { live = 1; s += 1 + 3 * cnt[!p][l] * cnt[!p][l]; } }
+            if (live) { moves[nm] = c; sc[nm++] = s; }
+        }
+        if (nm == 0) return 0;  /* no open line for anyone */
+        for (int i = 1; i < nm; i++) { int m = moves[i], s = sc[i], j = i;
+            while (j > 0 && sc[j - 1] < s) { moves[j] = moves[j - 1]; sc[j] = sc[j - 1]; j--; }
+            moves[j] = m; sc[j] = s; }
+    }
+    int best = -2;
+    for (int i = 0; i < nm; i++) {
+        place(moves[i], p);
+        int v = -solve(!p, empties - 1, -beta, -alpha);
+        undo(moves[i], p);
+        if (v > best) best = v;
+        if (best > alpha) alpha = best;
+        if (alpha >= beta) break;
+    }
+    /* store bounds */
+    if (e->key != hsh) { e->key = hsh; e->lo = -1; e->hi = 1; }
+    if (best <= a0) { if (best < e->hi) e->hi = best; }
+    else if (best >= b0) { if (best > e->lo) e->lo = best; }
+    else { e->lo = e->hi = best; }
+    return best;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 4) { fprintf(stderr, "usage: %s m n k [tt_log2]\n", argv[0]); return 1; }
+    M = atoi(argv[1]); N = atoi(argv[2]); K = atoi(argv[3]);
+    int tl = argc > 4 ? atoi(argv[4]) : 25;
+    C = M * N;
+    int d[4][2] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
+    for (int r = 0; r < M; r++) for (int c = 0; c < N; c++) for (int t = 0; t < 4; t++) {
+        int er = r + d[t][0] * (K - 1), ec = c + d[t][1] * (K - 1);
+        if (er < 0 || er >= M || ec < 0 || ec >= N) continue;
+        for (int j = 0; j < K; j++) { int cc = (r + d[t][0] * j) * N + c + d[t][1] * j;
+            line_cells[L][j] = cc; cell_lines[cc][ncl[cc]++] = L; }
+        L++;
+    }
+    for (int c = 0; c < C; c++) { board[c] = -1; zob[0][c] = rnd(); zob[1][c] = rnd(); }
+    hsh = rnd() | 1;  /* nonzero, so an empty table slot (key 0) never matches */
+    ttmask = (1ULL << tl) - 1; tt = calloc(1ULL << tl, sizeof(TT));
+    clock_t t0 = clock();
+    int v = solve(0, C, -1, 1);
+    printf("(%d,%d,%d): %s  nodes=%lld  %.1fs\n", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
+           nodes, (double)(clock() - t0) / CLOCKS_PER_SEC);
+    return 0;
+}
