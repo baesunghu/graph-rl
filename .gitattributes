@@ -1,0 +1,2 @@
+# certificates are kept byte-for-byte: their SHA-256 is part of the claim
+games/results/certified/*.txt -text

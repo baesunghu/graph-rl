@@ -107,6 +107,42 @@ static void net_logits(int p, float *logit) {
     conv(NL - 1, h, logit);
 }
 
+/* VCF (victory by continuous fours): p, to move, with no completing cell of its own and none
+   of the opponent, plays stones that each create exactly one completing cell (a "four"), the
+   opponent's reply is forced to that cell, and p wins once a stone creates two completing cells.
+   A line of the forced sequence is abandoned when the opponent's forced stone gives the opponent
+   a completing cell (unless the opponent cannot win, in the weak game). Sound: a found sequence
+   is a forced win. Depth-limited by VCFD four-moves. */
+static int VCFD = 0; static long long vcf_calls, vcf_hits;
+static int vcf_win_move = -1;   /* first four of the last VCF found (for proof-tree extraction) */
+/* the whole winning sequence of the last VCF found: p's fours vcf_seq[0..vcf_len-1]
+   (call with depth == vcf_top; each level writes its own four on the way back up) */
+static int vcf_top = 0, vcf_seq[64], vcf_len = 0;
+static long long vcf_budget, VCFN = 20000;   /* four-moves per top-level VCF call (VCF_NODES); running out = "not found" */
+static int vcf(int p, int depth) {
+    if (depth <= 0 || --vcf_budget < 0) return 0;
+    static unsigned char tried[64][MAXC];
+    unsigned char *tr = tried[depth & 63]; memset(tr, 0, C);
+    for (int l = 0; l < L; l++) if (cnt[p][l] == K - 2 && cnt[!p][l] == 0)
+        for (int j = 0; j < K; j++) { int c = line_cells[l][j];
+            if (board[c] >= 0 || tr[c]) continue; tr[c] = 1;
+            place(c, p);
+            int f, n = completing(p, &f), win = 0;
+            if (n == 2) { win = 1; vcf_len = vcf_top - depth + 1; }
+            else if (n == 1) {
+                place(f, !p);
+                int g; int opp = WEAK ? 0 : completing(!p, &g);
+                if (!opp) win = vcf(p, depth - 1);
+                undo(f, !p);
+            }
+            undo(c, p);
+            if (win) { vcf_win_move = c;   /* the outermost level writes last: its first four */
+                       if (vcf_top - depth >= 0 && vcf_top - depth < 64) vcf_seq[vcf_top - depth] = c;
+                       return 1; }
+        }
+    return 0;
+}
+
 static int solve(int p, int empties, int alpha, int beta) {
     nodes++;
     int c1;
@@ -114,6 +150,8 @@ static int solve(int p, int empties, int alpha, int beta) {
     if (empties == 0) return 0;
     int oc = -1, no = (!WEAK || p == 1) ? completing(!p, &oc) : 0;
     if (no == 2) return -1;
+    if (VCFD && no == 0 && beta > 0 && (!WEAK || p == 0)) {   /* tried after the TT would miss nothing: VCF result is exact */
+        vcf_calls++; vcf_budget = VCFN; if (vcf(p, VCFD)) { vcf_hits++; return 1; } }
     if (beta > 0 && (WEAK && p == 1 ? 1 : pairing(p, empties))) { beta = 0; if (alpha >= 0) return 0; }   /* p cannot win */
     if (alpha < 0 && (WEAK && p == 0 ? 1 : pairing(!p, empties))) { alpha = 0; if (beta <= 0) return 0; } /* p cannot lose */
     TT *e = &tt[hsh & ttmask];
@@ -162,11 +200,313 @@ static int solve(int p, int empties, int alpha, int beta) {
     return best;
 }
 
+/* ---------------- df-pn (Nagai 2002) ----------------
+   Proves or disproves "player ATT wins" (2-valued). Stored per position as (phi, delta) from the
+   view of the side to move: phi = proof number of "side to move wins the ATT question"...
+   concretely, at an ATT-to-move node phi = pn, delta = dn; at the other side's node phi = dn,
+   delta = pn. Rules: phi(n) = min delta(child), delta(n) = sum phi(child).
+   Positions are a DAG (stones are only added), so there are no GHI/cycle issues; sums over
+   transpositions can overestimate, which only costs time. Leaves use the same sound reductions
+   as solve(): immediate wins, double threats, forced blocks, pairing, and VCF if enabled. */
+#define INF 100000000u
+static int ATT; static long long dfpn_nodes;
+typedef struct { uint64_t key; uint32_t phi, delta; } DT;   /* delta's top bit: leaf checks done */
+#define CHK 0x80000000u
+static DT *dt;
+static uint32_t sat(uint64_t x) { return x >= INF ? INF : (uint32_t)x; }
+
+/* returns 1 if ATT wins, 0 if not, -1 if not terminal (then fills moves) */
+/* checked: this position was already found non-terminal, so only the move list is rebuilt
+   (skips the win/pairing/VCF tests, which give the same answer for the same position) */
+static int dfpn_leaf(int p, int empties, int *moves, int *nm, int checked) {
+    int c1, oc = -1, no;
+    if (!checked) {
+        if ((!WEAK || p == 0) && completing(p, &c1)) return p == ATT;
+        if (empties == 0) return 0;
+    }
+    no = (!WEAK || p == 1) ? completing(!p, &oc) : 0;
+    if (!checked) {
+        if (no == 2) return (!p) == ATT;
+        if (pairing(ATT, empties)) return 0;                     /* ATT can never complete a line */
+        if (VCFD && no == 0 && (!WEAK || p == 0)) { vcf_calls++; vcf_budget = VCFN; if (vcf(p, VCFD)) { vcf_hits++; return p == ATT; } }
+    }
+    *nm = 0;
+    if (no == 1) { moves[(*nm)++] = oc; return -1; }
+    int sc[MAXC]; float lg[MAXC]; int usenet = NL && !checked && C - empties < NETD;   /* only on first expansion: later the children are in the TT */
+    if (usenet) net_logits(p, lg);   /* policy net: shifts the move rank, hence the initial delta */
+    for (int c = 0; c < C; c++) if (board[c] < 0) {
+        int s = usenet ? (int)(lg[c] * NETW) : 0, live = 0;
+        for (int i = 0; i < ncl[c]; i++) { int l = cell_lines[c][i];
+            if (cnt[!p][l] == 0 && (!WEAK || p == 0)) { live = 1; s += 1 + 4 * cnt[p][l] * cnt[p][l]; }
+            if (cnt[p][l] == 0 && (!WEAK || p == 1)) { live = 1; s += 1 + 3 * cnt[!p][l] * cnt[!p][l]; } }
+        if (live) { int j = (*nm)++;   /* insertion by score, best first */
+            while (j > 0 && sc[j - 1] < s) { moves[j] = moves[j - 1]; sc[j] = sc[j - 1]; j--; }
+            moves[j] = c; sc[j] = s; }
+    }
+    return *nm ? -1 : 0;
+}
+
+static DT *dt_get(void) { return &dt[hsh & ttmask]; }
+/* unexplored child: phi = 1, delta grows with its rank in the heuristic move order, so the
+   parent (which follows the child of least delta) tries well-ordered moves first */
+static int DFR = 2;   /* DFPN_RANK: delta = 1 + rank / DFR; 0 = plain (1, 1) */
+static void lookup_key(uint64_t key, int rank, uint32_t *phi, uint32_t *delta) {
+    DT *e = &dt[key & ttmask];
+    if (e->key == key) { *phi = e->phi; *delta = e->delta & ~CHK; }
+    else { *phi = 1; *delta = 1 + (DFR ? rank / DFR : 0); }
+}
+static void lookup(int p, uint32_t *phi, uint32_t *delta) { (void)p; lookup_key(hsh, 0, phi, delta); }
+static void store(uint32_t phi, uint32_t delta, uint32_t chk) { DT *e = dt_get(); e->key = hsh; e->phi = phi; e->delta = delta | chk; }
+/* symmetric-canonical hash of the position after p plays c, without touching the board */
+static uint64_t child_key(int c, int p) {
+    uint64_t h = hs[0] ^ zob[p][sym[0][c]];
+    for (int t = 1; t < NS; t++) { uint64_t x = hs[t] ^ zob[p][sym[t][c]]; if (x < h) h = x; }
+    return h;
+}
+
+static double DFSEC = 0; static clock_t dft0; static int dfabort;
+static void mid(int p, int empties, uint32_t thphi, uint32_t thdelta) {
+    dfpn_nodes++;
+    if (DFSEC > 0 && (dfpn_nodes & 0x3FF) == 0 && (double)(clock() - dft0) / CLOCKS_PER_SEC > DFSEC) dfabort = 1;
+    if (dfabort) return;
+    int checked = 0;
+    { DT *e = dt_get();
+      if (e->key == hsh) { if (e->phi >= thphi || (e->delta & ~CHK) >= thdelta) return; checked = (e->delta & CHK) != 0; } }
+    int moves[MAXC], nm;
+    int t = dfpn_leaf(p, empties, moves, &nm, checked);
+    if (t >= 0) { int win = (t == 1) == (p == ATT);   /* side to move wins the question */
+        if (win) store(0, INF, 0); else store(INF, 0, 0); return; }
+    uint32_t cphi[MAXC], cdel[MAXC];
+    for (;;) {
+        uint32_t phi = INF; uint64_t dsum = 0; int b = -1; uint32_t d2 = INF;
+        for (int i = 0; i < nm; i++) {
+            lookup_key(child_key(moves[i], p), i, &cphi[i], &cdel[i]);
+            dsum += cphi[i];
+            if (cdel[i] < phi) { d2 = phi; phi = cdel[i]; b = i; } else if (cdel[i] < d2) d2 = cdel[i];
+        }
+        uint32_t delta = sat(dsum);
+        if (phi == 0) delta = INF;     /* a winning child settles it */
+        uint32_t ck = (phi == 0 || delta == 0) ? 0 : CHK;
+        if (phi >= thphi || delta >= thdelta || ck == 0 || dfabort) { store(phi, delta, ck); return; }
+        store(phi, delta, ck);
+        uint32_t cthphi = sat((uint64_t)thdelta + cphi[b] - delta);
+        uint64_t eps = d2 >= INF ? INF : (uint64_t)d2 + 1 + d2 / 4;   /* 1+epsilon trick (Pawlewicz-Lew) */
+        uint32_t cthdel = eps < thphi ? (uint32_t)eps : thphi;
+        place(moves[b], p);
+        mid(!p, empties - 1, cthphi, cthdel);
+        undo(moves[b], p);
+    }
+}
+
+/* value for player ATT at the root (player 0 to move): 1 win, 0 not */
+static int dfpn_root(int att) {
+    ATT = att;
+    for (uint64_t i = 0; i <= ttmask; i++) dt[i].key = 0;
+    dft0 = clock(); dfabort = 0;
+    mid(0, C, INF, INF);
+    uint32_t phi, delta; lookup(0, &phi, &delta);
+    if (dfabort) { printf("df-pn (ATT=%d) stopped after %.0fs: root pn/dn (to-move view) = %u / %u, nodes=%lld\n",
+                          att, DFSEC, phi, delta, dfpn_nodes); exit(2); }
+    return phi == 0 ? (ATT == 0) : (ATT != 0);   /* phi = 0: player 0 (to move) wins the question */
+}
+
+/* Server mode (SERVE=1, implies df-pn with ATT = player 0): reads one query per stdin line,
+     "<seconds> r,c r,c ..."   (stones in play order, player 0 first; rows/cols 0-based)
+   and answers "RESULT win|nowin|unknown <pn> <dn> <nodes> <secs>", pn/dn from player 0's view.
+   The table is kept between queries (entries are facts about canonical positions, or heuristic
+   pn/dn estimates that stay valid), so book leaves that share subtrees reuse each other's work. */
+static int write_proof_ex(const char *path, int p, int empties, int header, int quiet);
+static FILE *pf; static long long pf_nodes, pf_refs;
+static double ext_sec = 0;   /* time cap for each re-proof during extraction (0 = none) */
+/* "P <seconds> r,c ..." instead of a query: prove the position (if not yet) and write its
+   certificate, with header, to the file named by env SUBPROOF; answers "PROOF ok <nodes>" or
+   "PROOF fail". */
+static void serve(void) {
+    char line[8192];
+    ATT = 0;
+    while (fgets(line, sizeof line, stdin)) {
+        int want_proof = line[0] == 'P';
+        char *s = want_proof ? line + 1 : line; double sec = strtod(s, &s);
+        int mv[MAXC], n = 0, ok = 1;
+        while (*s) {
+            while (*s == ' ' || *s == '\t') s++;
+            if (*s == '\n' || *s == '\r' || !*s) break;
+            int r = (int)strtol(s, &s, 10); if (*s != ',') { ok = 0; break; } s++;
+            int c = (int)strtol(s, &s, 10);
+            if (r < 0 || r >= M || c < 0 || c >= N || board[r * N + c] >= 0) { ok = 0; break; }
+            mv[n] = r * N + c; place(mv[n], n & 1); n++;
+        }
+        if (!ok) { printf("ERROR bad position\n"); fflush(stdout); while (n--) undo(mv[n], n & 1); continue; }
+        int rp = n & 1; long long n0 = dfpn_nodes; clock_t q0 = clock();
+        DFSEC = sec; dft0 = clock(); dfabort = 0;
+        mid(rp, C - n, INF, INF);
+        uint32_t phi, delta; lookup(rp, &phi, &delta);
+        if (want_proof) {
+            uint32_t pn0 = rp == 0 ? phi : delta;
+            const char *sp = getenv("SUBPROOF");
+            ext_sec = sec > 0 ? sec : 0;
+            int okp = pn0 == 0 && sp && write_proof_ex(sp, rp, C - n, 1, 1);
+            if (okp) printf("PROOF ok %lld\n", pf_nodes); else printf("PROOF fail\n");
+            fflush(stdout);
+            while (n--) undo(mv[n], n & 1);
+            continue;
+        }
+        uint32_t pn = rp == 0 ? phi : delta, dn = rp == 0 ? delta : phi;
+        const char *res = pn == 0 ? "win" : dn == 0 ? "nowin" : "unknown";
+        printf("RESULT %s %u %u %lld %.2f\n", res, pn, dn, dfpn_nodes - n0, (double)(clock() - q0) / CLOCKS_PER_SEC);
+        fflush(stdout);
+        while (n--) undo(mv[n], n & 1);
+    }
+}
+
+/* ---------------- proof-tree extraction ----------------
+   Writes a certificate that player 0 wins from the current position, for an independent
+   checker (games/verify_proof.py), one record per line in depth-first order:
+     B <id> <r> <c>   player 0 to move plays (r,c); unless that makes K in a row, the next
+                      record is the player-1 node that follows
+     W <id> <k>       player 1 to move; k listed replies follow, each "M <r> <c>" + its subtree.
+                      Every unlisted empty cell must be a move after which player 0 completes
+                      a line at once (the checker verifies this itself)
+     R <id>           the same exact position (not up to symmetry) as node <id>, already proven
+     V <id> <n>       player 0 to move wins by the forcing sequence in the next n lines "F <r> <c>"
+                      (each a four with exactly one completing cell, the opponent's block being
+                      forced; the last makes two completing cells or K in a row)
+     X <id> <k> <n>   player 1 to move; n "F" lines give a forcing sequence for player 0, then k
+                      listed replies as in W. Every unlisted empty cell must be a move after which
+                      player 0 completes at once or that sequence, replayed, still wins
+   Moves come from the df-pn table; a missing or overwritten entry is re-proved by mid()
+   without a time limit. */
+#define PMEMO (1 << 22)
+static uint64_t *pm_key; static int32_t *pm_id; static unsigned char *pm_board; static int pm_bytes;
+static void pack(unsigned char *out) {   /* exact board, 2 bits per cell */
+    memset(out, 0, pm_bytes);
+    for (int c = 0; c < C; c++) out[c >> 2] |= (unsigned char)((board[c] + 1) << ((c & 3) * 2));
+}
+static int pm_find(uint64_t k) {   /* hash only locates; the packed board decides */
+    unsigned char cur[MAXC / 4 + 1]; pack(cur);
+    uint64_t i = k & (PMEMO - 1);
+    while (pm_key[i]) {
+        if (pm_key[i] == k && !memcmp(pm_board + (size_t)pm_id[i] * pm_bytes, cur, pm_bytes)) return pm_id[i];
+        i = (i + 1) & (PMEMO - 1); }
+    return -1; }
+static long long pm_cap;
+static void pm_put(uint64_t k, int id) {
+    if (id >= pm_cap) { pm_cap = pm_cap ? pm_cap * 2 : 1 << 16; pm_board = realloc(pm_board, (size_t)pm_cap * pm_bytes); }
+    pack(pm_board + (size_t)id * pm_bytes);
+    uint64_t i = k & (PMEMO - 1);
+    while (pm_key[i]) i = (i + 1) & (PMEMO - 1); pm_key[i] = k; pm_id[i] = id; }
+
+/* replay a forcing sequence for player 0 by the checker's rules; 1 = it wins. Board restored. */
+static int replay_ok(const int *seq, int n) {
+    int stack[128], sp = 0, ok = 0;
+    for (int i = 0; i < n; i++) {
+        int c = seq[i], f;
+        if (board[c] >= 0) break;
+        place(c, 0); stack[sp++] = c;
+        int five = 0; for (int t = 0; t < ncl[c]; t++) if (cnt[0][cell_lines[c][t]] == K) five = 1;
+        if (five) { ok = (i == n - 1); break; }
+        int g; if (completing(1, &g)) break;          /* opponent would win at once */
+        int cc = completing(0, &f);
+        if (cc >= 2) { ok = (i == n - 1); break; }
+        if (cc == 0 || i == n - 1) break;
+        place(f, 1); stack[sp++] = ~f;               /* the forced block */
+        int wl = 0; for (int t = 0; t < ncl[f]; t++) if (cnt[1][cell_lines[f][t]] == K) wl = 1;
+        if (wl) break;
+    }
+    while (sp) { int s = stack[--sp]; if (s >= 0) undo(s, 0); else undo(~s, 1); }
+    return ok;
+}
+static int find_vcf(int depth) {   /* player 0's VCF from here into vcf_seq/vcf_len; needs no player-1 completing cell */
+    int g; if (completing(1, &g)) return 0;
+    vcf_top = depth; vcf_len = 0; vcf_budget = VCFN * 100;
+    if (!vcf(0, depth)) return 0;
+    return vcf_len > 0 && replay_ok(vcf_seq, vcf_len);   /* double check by the checker's own rules */
+}
+static int has_line(int p) { for (int l = 0; l < L; l++) if (cnt[p][l] == K) return 1; return 0; }
+static int black_won_here(int p, int empties) {   /* is "player 0 wins" proven in the table for this node? */
+    uint32_t phi, delta; lookup(p, &phi, &delta);
+    return p == 0 ? phi == 0 : delta == 0;
+    (void)empties;
+}
+static int ensure_proven(int p, int empties) {
+    if (black_won_here(p, empties)) return 1;
+    DFSEC = ext_sec; dft0 = clock(); dfabort = 0; ATT = 0;
+    mid(p, empties, INF, INF);
+    if (dfabort) { dfabort = 0; return 0; }   /* ran out of time: extraction fails, nothing is claimed */
+    return black_won_here(p, empties);
+}
+static int extract(int p, int empties) {
+    int ref = pm_find(hs[0]);   /* hs[0]: hash under the identity symmetry = exact position */
+    if (ref >= 0) { fprintf(pf, "R %d\n", ref); pf_refs++; return 1; }
+    int id = (int)pf_nodes++; pm_put(hs[0], id);
+    int vd = VCFD ? VCFD : 30;
+    if (p == 0) {
+        int c, mv = -1;
+        if (completing(0, &c)) { fprintf(pf, "B %d %d %d\n", id, c / N, c % N); return 1; }
+        if (find_vcf(vd)) {   /* compact leaf: the forcing sequence itself */
+            fprintf(pf, "V %d %d\n", id, vcf_len);
+            for (int i = 0; i < vcf_len; i++) fprintf(pf, "F %d %d\n", vcf_seq[i] / N, vcf_seq[i] % N);
+            return 1;
+        }
+        for (int pass = 0; pass < 2 && mv < 0; pass++) {
+            for (int m = 0; m < C && mv < 0; m++) if (board[m] < 0) {
+                DT *e = &dt[child_key(m, 0) & ttmask];
+                if (e->key == child_key(m, 0) && (e->delta & ~CHK) == 0) mv = m;   /* player 1 to move, lost */
+            }
+            if (mv < 0 && pass == 0) {   /* children were overwritten: forget this node and re-prove it */
+                dt_get()->key = 0;
+                if (!ensure_proven(0, empties)) return 0; }
+        }
+        if (mv < 0) { fprintf(stderr, "extract: no winning move found at node %d\n", id); return 0; }
+        fprintf(pf, "B %d %d %d\n", id, mv / N, mv % N);
+        place(mv, 0);
+        int ok = has_line(0) ? 1 : (ensure_proven(1, empties - 1) && extract(1, empties - 1));
+        undo(mv, 0);
+        return ok;
+    }
+    int list[MAXC], k = 0, seq[64], ns = 0;
+    if (find_vcf(vd)) { ns = vcf_len; memcpy(seq, vcf_seq, sizeof(int) * ns); }   /* player 0's threat */
+    for (int w = 0; w < C; w++) if (board[w] < 0) {
+        place(w, 1);
+        int five = has_line(1), c, imm = completing(0, &c);
+        int covered = !five && !imm && ns && replay_ok(seq, ns);   /* the threat survives this reply */
+        undo(w, 1);
+        if (five) { fprintf(stderr, "extract: player 1 completes a line at node %d\n", id); return 0; }
+        if (!imm && !covered) list[k++] = w;
+    }
+    if (ns) {
+        fprintf(pf, "X %d %d %d\n", id, k, ns);
+        for (int i = 0; i < ns; i++) fprintf(pf, "F %d %d\n", seq[i] / N, seq[i] % N);
+    } else fprintf(pf, "W %d %d\n", id, k);
+    for (int i = 0; i < k; i++) {
+        fprintf(pf, "M %d %d\n", list[i] / N, list[i] % N);
+        place(list[i], 1);
+        int ok = ensure_proven(0, empties - 1) && extract(0, empties - 1);
+        undo(list[i], 1);
+        if (!ok) return 0;
+    }
+    return 1;
+}
+static int write_proof_ex(const char *path, int p, int empties, int header, int quiet) {
+    pf = fopen(path, "w"); if (!pf) return 0;
+    if (!pm_key) { pm_key = calloc(PMEMO, 8); pm_id = calloc(PMEMO, 4); }
+    else memset(pm_key, 0, (size_t)PMEMO * 8);   /* fresh memo: ids restart at 0 in every file */
+    pm_bytes = C / 4 + 1; pf_nodes = pf_refs = 0;
+    if (header) fprintf(pf, "H %d %d %d\n", M, N, K);
+    int ok = extract(p, empties);
+    fclose(pf);
+    if (!quiet) fprintf(stderr, "proof %s: %s, %lld nodes, %lld references\n", path, ok ? "written" : "FAILED", pf_nodes, pf_refs);
+    return ok;
+}
+static int write_proof(const char *path, int p, int empties) { return write_proof_ex(path, p, empties, 1, 0); }
+
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: %s m n k [tt_log2] [weak] [net.bin depth [weight]]\n", argv[0]); return 1; }
     M = atoi(argv[1]); N = atoi(argv[2]); K = atoi(argv[3]);
     int tl = argc > 4 ? atoi(argv[4]) : 25;
     WEAK = argc > 5 ? atoi(argv[5]) : 0;
+    { const char *v = getenv("VCF"); if (v) VCFD = atoi(v); }   /* VCF=<depth> enables the VCF search */
+    { const char *v = getenv("VCF_NODES"); if (v) VCFN = atoll(v); }
     if (argc > 8) NETW = atof(argv[8]);
     if (argc > 7) { NETD = atoi(argv[7]); if (!load_net(argv[6])) { fprintf(stderr, "cannot load net %s\n", argv[6]); return 1; } }
     C = M * N;
@@ -190,8 +530,33 @@ int main(int argc, char **argv) {
       hsh = h0; }
     ttmask = (1ULL << tl) - 1; tt = calloc(1ULL << tl, sizeof(TT));
     clock_t t0 = clock();
-    int v = solve(0, C, -1, 1);
-    printf("%s(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  syms=%d  net_calls=%lld  %.1fs\n", WEAK ? "weak " : "", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
-           nodes, pair_hits, pair_calls, NS, net_calls, (double)(clock() - t0) / CLOCKS_PER_SEC);
+    int v;
+    if (getenv("SERVE") && atoi(getenv("SERVE"))) {
+        free(tt); dt = calloc(1ULL << tl, sizeof(DT));
+        if (getenv("DFPN_RANK")) DFR = atoi(getenv("DFPN_RANK"));
+        printf("READY\n"); fflush(stdout);
+        serve(); return 0;
+    }
+    if (getenv("DFPN") && atoi(getenv("DFPN"))) {   /* DFPN=1: df-pn instead of alpha-beta */
+        free(tt); dt = calloc(1ULL << tl, sizeof(DT));
+        if (getenv("DFPN_RANK")) DFR = atoi(getenv("DFPN_RANK"));
+        if (getenv("DFPN_SEC")) DFSEC = atof(getenv("DFPN_SEC"));
+        if (dfpn_root(0)) { v = 1;
+            if (getenv("PROOF")) write_proof(getenv("PROOF"), 0, C); }   /* PROOF=<file>: certificate of the win */
+        else if (WEAK) v = 0;
+        else v = dfpn_root(1) ? -1 : 0;
+        nodes = dfpn_nodes;
+    } else if (getenv("START")) {   /* START="r,c r,c ...": exact alpha-beta value of that position */
+        const char *s = getenv("START"); int n = 0;
+        while (*s) { while (*s == ' ') s++; if (!*s) break;
+            char *e; int r = (int)strtol(s, &e, 10); if (*e != ',') break; s = e + 1;
+            int c = (int)strtol(s, &e, 10); s = e; place(r * N + c, n & 1); n++; }
+        int rp = n & 1, vv = solve(rp, C - n, -1, 1);
+        int black = rp == 0 ? vv : -vv;   /* value for player 0 */
+        printf("EXACT %s\n", black > 0 ? "black_wins" : black < 0 ? "white_wins" : "draw");
+        return 0;
+    } else v = solve(0, C, -1, 1);
+    printf("%s(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  vcf %lld/%lld  syms=%d  net_calls=%lld  %.1fs\n", WEAK ? "weak " : "", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
+           nodes, pair_hits, pair_calls, vcf_hits, vcf_calls, NS, net_calls, (double)(clock() - t0) / CLOCKS_PER_SEC);
     return 0;
 }

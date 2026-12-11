@@ -1,0 +1,5 @@
+# df-pn (DFPN=1 DFPN_RANK=2 VCF=20), i5-8300H
+(8,4,4): draw  nodes=5946569  pairing 170649/841101  vcf 1331367/4611753  syms=4  net_calls=0  65.5s
+(6,6,5): draw  nodes=404829  pairing 10257/27579  vcf 5477/393955  syms=8  net_calls=0  6.1s
+timeout 8 5 5 24 1
+

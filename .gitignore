@@ -2,3 +2,7 @@ __pycache__/
 *.log
 best_graph.json
 runs/
+*.exe
+.claude/
+games/results/_guide_tmp.txt
+games/results/proof_11x11.txt

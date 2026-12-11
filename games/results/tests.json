@@ -1,0 +1,114 @@
+{
+ "ground_truth": [
+  {
+   "game": "(5,5,4)",
+   "positions": 300,
+   "win_verified": 137,
+   "win_none": 0,
+   "nonwin": 163,
+   "nonwin_cert": 0,
+   "violations": 0
+  },
+  {
+   "game": "(6,5,4)",
+   "positions": 200,
+   "win_verified": 100,
+   "win_none": 2,
+   "nonwin": 98,
+   "nonwin_cert": 0,
+   "violations": 0
+  },
+  {
+   "game": "(4,4,3)",
+   "positions": 200,
+   "win_verified": 137,
+   "win_none": 0,
+   "nonwin": 63,
+   "nonwin_cert": 0,
+   "violations": 0
+  }
+ ],
+ "fuzz": [
+  {
+   "base": "(4,4,3)",
+   "cases": 201,
+   "both_v": 40,
+   "both_r": 161,
+   "disagree": 0,
+   "drawn": false,
+   "drawn_accept": null
+  },
+  {
+   "base": "(5,4,3)",
+   "cases": 201,
+   "both_v": 40,
+   "both_r": 161,
+   "disagree": 0,
+   "drawn": false,
+   "drawn_accept": null
+  },
+  {
+   "base": "(5,5,3)",
+   "cases": 201,
+   "both_v": 37,
+   "both_r": 164,
+   "disagree": 0,
+   "drawn": false,
+   "drawn_accept": null
+  },
+  {
+   "base": "(6,4,3)",
+   "cases": 201,
+   "both_v": 37,
+   "both_r": 164,
+   "disagree": 0,
+   "drawn": false,
+   "drawn_accept": null
+  },
+  {
+   "base": "(6,5,4)",
+   "cases": 201,
+   "both_v": 7,
+   "both_r": 194,
+   "disagree": 0,
+   "drawn": false,
+   "drawn_accept": null
+  },
+  {
+   "base": "(4,4,3) → 무승부 (4,4,4)",
+   "cases": 201,
+   "both_v": 0,
+   "both_r": 201,
+   "disagree": 0,
+   "drawn": true,
+   "drawn_accept": 0
+  },
+  {
+   "base": "(5,5,3) → 무승부 (5,5,4)",
+   "cases": 201,
+   "both_v": 0,
+   "both_r": 201,
+   "disagree": 0,
+   "drawn": true,
+   "drawn_accept": 0
+  },
+  {
+   "base": "(6,4,3) → 무승부 (6,4,4)",
+   "cases": 201,
+   "both_v": 0,
+   "both_r": 201,
+   "disagree": 0,
+   "drawn": true,
+   "drawn_accept": 0
+  },
+  {
+   "base": "(6,5,4) → 무승부 (6,5,5)",
+   "cases": 201,
+   "both_v": 0,
+   "both_r": 201,
+   "disagree": 0,
+   "drawn": true,
+   "drawn_accept": 0
+  }
+ ]
+}

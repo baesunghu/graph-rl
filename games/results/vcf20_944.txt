@@ -1,0 +1,1 @@
+(9,4,4): first player wins  nodes=380443144  pairing 87274379/274810234  vcf 3710717/69026600  syms=4  net_calls=0  411.7s

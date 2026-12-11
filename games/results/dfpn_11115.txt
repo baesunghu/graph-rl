@@ -1,0 +1,1 @@
+df-pn (ATT=0) stopped after 600s: root pn/dn (to-move view) = 11655 / 56324, nodes=10158080
