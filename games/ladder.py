@@ -68,7 +68,8 @@ def main():
                                      "--probe", "5", "--cert-sec", "20", "--tt", "25", "--start", start,
                                      "--cache", os.path.join(run, "cache.jsonl"), "--certdir", os.path.join(run, "certs"),
                                      "--out", os.path.join(run, "proof.txt"), "--progress", os.path.join(run, "progress.jsonl"),
-                                     "--report-sec", "15"], stdout=lf, stderr=subprocess.STDOUT,
+                                     "--report-sec", "15", "--search-sims", "16", "--threat-first", "1",
+                                     "--k-first", "1", "--widen-pn", "10"], stdout=lf, stderr=subprocess.STDOUT,
                                     env=dict(ENV, MNK_SERVE=a.solver)).returncode
             prog = last_progress(run)
             proof = os.path.join(run, "proof.txt")
