@@ -1,0 +1,864 @@
+{
+ "time": "2026-12-12 00:57:49",
+ "finished": true,
+ "tally": {
+  "db:agree_verified": 13313,
+  "mutated:agree_rejected": 1307,
+  "mutated:DISAGREE": 60,
+  "mutated:agree_verified": 633
+ },
+ "mutation_ops": {
+  "duplicate": 246,
+  "header": 220,
+  "type": 235,
+  "swap": 200,
+  "delete": 239,
+  "id_reuse": 232,
+  "coord": 215,
+  "truncate": 198,
+  "count": 215
+ },
+ "disagreements": [
+  {
+   "kind": "mutated",
+   "name": "m00001_header of 36450aa3f073",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00011_header of 117103584a56",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=5"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00125_header of a698b105b49d",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 10 W 4 X 6 V 33 R 0 | fives 0 immediate 465 by-sequence 427",
+    "java": "VERIFIED game=11,11,5 nodes=53 lines=165"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00196_header of bdee1b6f1a7c",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00214_header of 1f0c84bb7e72",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=3"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00261_header of 7280c3d26b95",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00306_header of b57e6a2f2a27",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00357_header of 670cc57dd3fd",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00398_header of 0594fc45a457",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=8"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00430_header of 9216bc30e447",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00470_header of 3251b17b7e4e",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00476_header of e0626b16a62a",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00487_header of 8406bdb64ef3",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00512_header of 92e2a8cc211b",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00590_header of a4b4eae9a6fb",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00661_header of 1148ba04924a",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00670_header of a4950c1f4c59",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 1 V 7 R 0 | fives 0 immediate 0 by-sequence 85",
+    "java": "VERIFIED game=11,11,5 nodes=9 lines=35"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00695_header of 94880beff165",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00705_header of a7cea5f1f672",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 106 W 5 X 67 V 247 R 34 | fives 0 immediate 1923 by-sequence 3499",
+    "java": "VERIFIED game=11,11,5 nodes=459 lines=1419"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00766_header of 087c823123e6",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 5 W 2 X 3 V 7 R 0 | fives 0 immediate 301 by-sequence 188",
+    "java": "VERIFIED game=11,11,5 nodes=17 lines=42"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00776_header of c7e2f594684c",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00885_header of 7140c7d48f01",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 4 W 0 X 4 V 7 R 0 | fives 0 immediate 291 by-sequence 87",
+    "java": "VERIFIED game=11,11,5 nodes=15 lines=47"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00903_header of 7f1724cdba1d",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=5"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00907_header of 2e6bd5d07b40",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=5"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00929_header of 4e6080939e2b",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00933_header of 22d4d9f46332",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m00936_header of f99e78bdb012",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01003_header of 9ca5a46b4802",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01007_header of 2b337103a069",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01015_header of 5d40e615e702",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01028_header of 8b49b27868eb",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01037_header of 49476d22c0df",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01043_header of 3d07b9719edc",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=5"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01073_header of 2b03ad0c1b83",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01129_header of 0ebaddba6f73",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01145_header of 54d1f4f83411",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01176_header of 559dee4d4286",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01185_header of 01c74be75ae5",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 2 W 1 X 1 V 9 R 0 | fives 0 immediate 87 by-sequence 77",
+    "java": "VERIFIED game=11,11,5 nodes=13 lines=42"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01308_header of d645be982b74",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01315_header of a460137fbd57",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01338_header of 175698d51f28",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01334_header of da304db4c8e3",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=9"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01384_header of a533634e7a74",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01442_header of 70c5c618993d",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01470_header of 695d6f246cf8",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01520_header of 4c6c9b118f33",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=5"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01562_header of b8307778286c",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01676_header of 1b8f8a732ec9",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01737_header of 8c69360d7ee7",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=3"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01730_header of 5598ff57595c",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01776_header of 6554114c526a",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01797_header of 624407916b2c",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01802_header of 5ae9f25df624",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01812_header of 70895206d5df",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01840_header of 0650b5b4ceb2",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01925_header of 335d5f4df0ab",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01929_header of 6f28f9cb867c",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 0 W 0 X 0 V 1 R 0 | fives 0 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=4"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01935_header of 4f57b1249a40",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 3 W 1 X 2 V 7 R 0 | fives 0 immediate 87 by-sequence 162",
+    "java": "VERIFIED game=11,11,5 nodes=13 lines=39"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01963_header of adf18368202d",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  },
+  {
+   "kind": "mutated",
+   "name": "m01984_header of bc8b829971b1",
+   "verdicts": {
+    "c": false,
+    "py": true,
+    "java": true
+   },
+   "outputs": {
+    "c": "REJECTED: too many fields (certificate line 1)",
+    "py": "VERIFIED: first player wins (11,11,5) from the given position | B 1 W 0 X 0 V 0 R 0 | fives 1 immediate 0 by-sequence 0",
+    "java": "VERIFIED game=11,11,5 nodes=1 lines=2"
+   }
+  }
+ ],
+ "sec": 3235
+}

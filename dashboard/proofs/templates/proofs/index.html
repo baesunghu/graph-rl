@@ -51,7 +51,7 @@ aside { display: flex; flex-direction: column; gap: 12px; position: sticky; top:
 .metric .k { color: var(--muted); font-size: 12px; }
 .metric .v { font-size: 22px; font-weight: 700; margin-top: 2px; }
 .metric .s { color: var(--muted); font-size: 12px; }
-.v.good { color: var(--good); } .v.bad { color: var(--bad); } .v.warn { color: var(--warn); }
+.v.good { color: var(--good); } .v.bad { color: var(--bad); } .v.warn { color: var(--warn); } .v.muted { color: var(--muted); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .below { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; }
 main > section { grid-column: 1; grid-row: 1; }
@@ -95,12 +95,13 @@ pre.log { margin: 0; max-height: 320px; overflow: auto; font-size: 12px; backgro
 <main>
   <section>
     <div class="panel">
-      <h2 id="chart-title">루트 증명 수 · 반증 수 · 검증된 부분 증명서</h2>
+      <h2 id="chart-title">루트 증명 수 · 반증 수 · 확보한 부분 증명서</h2>
       <div class="chart-wrap"><canvas id="chart"></canvas></div>
+      <div class="legend" id="attempts"></div>
       <div class="legend">
         <span><i style="background:var(--pn)"></i>증명 수 (0이 되면 흑 승 증명)</span>
         <span><i style="background:var(--dn)"></i>반증 수 (0이 되면 흑 승 아님)</span>
-        <span><i style="background:var(--cert)"></i>검증 통과 부분 증명서 (오른쪽 축)</span>
+        <span><i style="background:var(--cert)"></i>확보한 부분 증명서 = 새로 증명 + 증명 DB에서 가져옴, 모두 검증 통과 (오른쪽 축)</span>
       </div>
       <div class="board-row">
         <div>
@@ -122,6 +123,9 @@ pre.log { margin: 0; max-height: 320px; overflow: auto; font-size: 12px; backgro
   <aside id="metrics"></aside>
 
   <div class="below">
+    <div class="panel" style="grid-column:1/-1"><h2>자동 진행 단계별 기록 (ladder)</h2><div id="ladder"></div></div>
+    <div class="panel" style="grid-column:1/-1"><h2>황혼 기록 (정오를 증명 데이터로 계속 파인튜닝)</h2><div id="hwanghon"></div></div>
+    <div class="panel" style="grid-column:1/-1"><h2>이 실행의 시도별 기록</h2><div id="attempt-table"></div></div>
     <div class="panel"><h2>책 깊이별 현황 (루트 기준)</h2><div id="book"></div></div>
     <div class="panel"><h2>확정된 국면 (수 기준, 실행 전체 누적)</h2><div id="cache"></div></div>
     <div class="panel"><h2>검증된 최종 증명서</h2><div id="certified"></div></div>
@@ -174,6 +178,8 @@ function render() {
   const prog = run.progress, last = prog[prog.length - 1] || {};
 
   drawChart(run);
+  const starts = prog.filter(p => p.new_attempt).map(p => `${p.attempt}차 시도 시작: ${(p.t / 60).toFixed(1)}분`);
+  document.getElementById("attempts").textContent = starts.length ? "여러 시도를 이어 붙인 그래프 · " + starts.join(" · ") : "";
   drawBoard(run.start, last.pv || []);
   document.getElementById("start").textContent = run.start ? `${run.start_ply}수: ${run.start}` : "(빈 판)";
   document.getElementById("pv").textContent = (last.pv || []).map(m => m.join(",")).join("  ") || "–";
@@ -183,18 +189,80 @@ function render() {
     : `<span class="tag muted">아직 없음</span>`;
 
   const status = last.status === "win" ? ["흑 승 증명", "good"] : last.status === "nowin" ? ["흑 승 아님", "bad"] : [run.live ? "증명 중" : "중단됨", run.live ? "" : "warn"];
+  const est = last.est;
+  /* Branching-process estimate from the run's own measurements:
+     b = hard replies per white node (positions that needed more than one probe) = growth of the
+         proof tree every two plies; c = hard candidates tried per black node = extra cost per
+         level (only one black move has to be proven, so c does not compound);
+     work left ~ F * c / (1 - b) probes when b < 1, where F = open leaves of the current attempt. */
+  const eta = (() => {
+    if (!(est && run.live && est.c !== undefined && est.b !== undefined)) return {text: "–", cls: "", sub: "진행 중인 실행에서만 표시"};
+    const b50 = est.b, b90 = est.m_p90 && est.c ? est.m_p90 / est.c : est.b;
+    const one = (F, b) => b < 1 ? F * est.c / (1 - b) : null;
+    const p50 = one(est.F_p50, b50), p90 = one(est.F_p90, b90);
+    const t = x => x == null ? "예측 불가" : dur(x * est.sec_per_probe);
+    const sub = `전체 트리 증식률 b = ${b50.toFixed(2)} (90%: ${b90.toFixed(2)}, 버린 흑 후보 갈래 포함) · 미정 잎 ${fmt(est.F_p50)} / ${fmt(est.F_p90)}개 · ` +
+      `흑 후보 시도 c ${est.c} · 남은 질의 ${p50 == null ? "–" : fmt(Math.round(p50))} / ${p90 == null ? "–" : fmt(Math.round(p90))} · ` +
+      `솔버 노드 ${p50 == null ? "–" : fmt(Math.round(p50 * est.nodes_per_probe))} / ${p90 == null ? "–" : fmt(Math.round(p90 * est.nodes_per_probe))} · ` +
+      `질의 1회 ${est.sec_per_probe}초`;
+    return {text: `${t(p50)} / ${t(p90)}`, cls: p50 == null ? "warn" : "", sub};
+  })();
   const m = [
-    ["상태", status[0], status[1], run.live ? `${dur(last.t)} 경과` : (last.wall ? `마지막 기록 ${last.wall}` : "기록 없음")],
+    ["예상 남은 시간 (50% / 90%)", eta.text, eta.cls, eta.sub],
+    (() => { const nd = last.needed || {}, bw = est && est.b != null ? est.b.toFixed(2) : "–";
+      return ["증식률 b (지금 증명에 필요한 부분)", nd.b != null ? nd.b.toFixed(2) : "–", nd.b == null ? "" : nd.b < 1 ? "good" : nd.b < 1.5 ? "" : "warn",
+        `흑은 지금 밀고 있는 수 하나만, 백은 모든 응수를 본 트리 · 미정 백 국면 ${fmt(nd.white_open)}개 · 어려운 응수 ${fmt(nd.hard)}개 · ` +
+        `1 미만이면 줄어듦 · 참고: 전체 트리(버린 흑 후보 갈래 포함) b ${bw}`]; })(),
+    ["상태", status[0], status[1], (run.live ? `${dur(last.t)} 경과` : (last.wall ? `마지막 기록 ${last.wall}` : "기록 없음")) + (run.note ? `<br>${esc(run.note)}` : "")],
     ["루트 증명 수", fmt(pnv(last.pn)), "", "흑 승까지 남은 잎 추정"],
     ["루트 반증 수", fmt(pnv(last.dn)), "", "흑 승 아님까지 남은 잎 추정"],
-    ["검증 통과 부분 증명서", fmt(last.certs), "good", `이번 실행 · 누적 확정 ${fmt(run.cache_total)}개`],
-    ["검증 실패", fmt((last.cert_fail || 0) + run.certs_rejected), (last.cert_fail || run.certs_rejected) ? "bad" : "good", "솔버의 win이 증명서로 확인되지 않은 횟수"],
-    ["솔버 노드", fmt(last.solver_nodes), "", `질의 ${fmt(last.probes)}회 · 재시작 ${fmt(last.solver_restarts)}회`],
-    ["안내자 호출", `${fmt(last.rapfi)} / ${fmt(last.net)}`, "", "Rapfi / 정오"],
-    ["캐시 적중", fmt(last.cached), "", "이미 확정된 국면 재사용"],
+    ["확보한 부분 증명서", fmt((last.certs || 0) + (last.db_hits || 0)), "good",
+     `새로 증명 ${fmt(last.certs || 0)}개 + 증명 DB에서 가져옴 ${fmt(last.db_hits || 0)}개 (가져온 것도 변환 후 다시 검증) · 누적 확정 ${fmt(run.cache_total)}개`],
+    (() => { const open = run.certs_rejected - run.certs_resolved;
+      return ["검증 실패", fmt(open), open ? "bad" : "good", "검증기가 거부한 부분 증명서 수"]; })(),
+    last.distinct != null
+      ? ["실제로 본 국면 (서로 다른 것)", `약 ${fmt(last.distinct)}`, "",
+         `대칭으로 같은 국면은 하나로 셈 · 추정 오차 약 1% · 이 실행의 모든 시도 합계` +
+         `<br>탐색 작업량 ${fmt(last.solver_nodes)}회 (같은 국면 재방문 포함) · 질의 ${fmt(last.probes)}회 · 솔버 재시작 ${fmt(last.solver_restarts)}회`]
+      : ["탐색 작업량 (재방문 포함)", fmt(last.solver_nodes), "",
+         `시도 ${fmt(last.attempt || 1)}번 합계 · 질의 ${fmt(last.probes)}회 · 솔버 재시작 ${fmt(last.solver_restarts)}회`],
+    ["안내자 호출", `${fmt(last.rapfi)} / ${fmt(last.net)}`, "",
+     `Rapfi / ${run.guide ? (run.guide.startsWith("hwanghon") ? "황혼 " + run.guide.replace("hwanghon_", "") : run.guide === "v3_ep530" ? "정오" : run.guide) : "신경망"}`],
+    ["캐시 적중", fmt(last.cached), "", "이번 실행에서 확정된 국면 재사용"],
+    ["증명 DB 재사용", fmt(last.db_hits), "good", "하드 코딩된 증명(대칭 포함)을 변환·재검증해 사용"],
+    ["솔버 안 재활용", fmt(last.solver_pin_hits), "good",
+     `탐색 중 등록된 증명 국면 적중 · 증명서 포함 참조 ${fmt(last.cert_includes)}개 · DB ${fmt(last.db_size)}국면`],
+    ["재활용률", (last.db_hits != null && (last.certs || last.db_hits)) ? `${Math.round(100 * last.db_hits / ((last.certs || 0) + last.db_hits))}%` : "–", "good",
+     "책에서 확정된 흑 승 중 새로 증명하지 않고 DB에서 가져온 비율"],
+    ["위협 필터", fmt(last.threat_nodes), "", `백 노드에서 흑의 위협과 무관한 수 ${fmt(last.threat_pruned)}개를 제외`],
   ];
   document.getElementById("metrics").innerHTML = m.map(([k, v, c, s]) =>
     `<div class="metric"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${s}</div></div>`).join("");
+
+  const HW = DATA.hwanghon || {rows: []};
+  const pc = (d, k) => d && d[k] ? `${(100 * d[k].top1).toFixed(1)}%` : "–";
+  const both = (r, k) => (r.g || r.j) ? `${pc(r.g || r.j, k)} → ${pc(r.h, k)}` : "–";   // current guide (or, before 12-12 09:00, 정오) -> candidate
+  document.getElementById("hwanghon").innerHTML = HW.rows.length ? table(
+    ["버전", "학습 시각", "출발", "학습 표본", "학습", "비교 기준", "기준과 대국 (승-무-패, 점수)", "대표와 대국", "정오와 대국 (승-무-패, 점수)", "흑 수 1순위", "흑 위협 1순위", "백 수비 1순위", "결과"],
+    HW.rows.map(r => [r.version.replace("hwanghon_", "황혼 "), r.trained.slice(5, 16), r.init.replace(".pth", "").replace("v3_ep530", "정오").replace("hwanghon_", "황혼 "),
+      fmt(r.samples), `${fmt(r.steps)}걸음 · ${dur(r.sec)}`,
+      r.g ? r.guide_at.replace("hwanghon_", "황혼 ").replace("v3_ep530", "정오") : "정오",
+      r.vg ? `${r.vg.win}-${r.vg.draw}-${r.vg.loss} (${r.vg.score.toFixed(2)})` : "–",
+      r.vc ? `${r.vc.win}-${r.vc.draw}-${r.vc.loss} (${r.vc.score.toFixed(2)})` : "–",
+      r.vs ? `${r.vs.win}-${r.vs.draw}-${r.vs.loss} (${r.vs.score.toFixed(2)})` : "평가 전",
+      both(r, "black_move"), both(r, "black_threat"), both(r, "white_defence"),
+      r.result ? tag(r.result[0].includes("승격"), r.result[0]) : "–"]), [3])
+    + `<div class="legend"><span>현재 증명 안내자: ${esc(HW.guide.replace("hwanghon_", "황혼 ").replace("v3_ep530", "정오"))} · 현재 황혼 대표: ${esc(HW.champion === "v3_ep530" ? "아직 없음 (정오가 기준)" : HW.champion.replace("hwanghon_", "황혼 "))} · 대표 승격: 현재 대표와 200판 0.55 이상 + 정오 0.40 이상 · 대국은 같은 시작 수 100개에서 색을 바꿔 200판(탐색 없이 정책만) · 수 맞히기는 비교 기준 → 이 후보 (같은 시험 국면, 학습에 안 쓴 증명 국면). 12-12 09시부터 비교 기준은 그때의 안내자이고 시험 국면이 고정되어, 승격된 버전의 숫자가 다음 줄의 왼쪽 숫자로 이어진다. 그 전 줄은 정오 기준이고 시험 국면이 라운드마다 달랐다 · 승격 조건 (12-12 10시부터): 현재 안내자와 200판 0.47 이상, 정오와 100판 0.40 이상, 수 맞히기가 현재 안내자보다 나음. 그 전에는 정오와 200판 0.47 이상</span></div>`
+    : `<div class="empty">아직 없음</div>`;
+
+  const A = run.attempts || [];
+  const hasD = A.some(a => a.distinct != null);   // the column only for runs that have the counter
+  document.getElementById("attempt-table").innerHTML = A.length ? table(
+    ["시도", "시작", "끝 (마지막 기록)", "걸린 시간", "탐색 작업량 (재방문 포함)", ...(hasD ? ["서로 다른 국면 (끝 시점 누적)"] : []), "새 부분 증명서"],
+    A.map(a => [`${a.attempt}차`, (a.start || "").slice(5), (a.end || "").slice(5), dur(a.sec), fmt(a.visits),
+                ...(hasD ? [a.distinct != null ? `약 ${fmt(a.distinct)}` : "–"] : []), fmt(a.certs)]), hasD ? [3, 4, 5, 6] : [3, 4, 5])
+    + `<div class="legend"><span>재시작하면 탐색 작업량이 0부터 다시 쌓입니다. 시도들의 합은 같은 국면을 여러 번 다시 본 양을 포함하므로, 실제로 본 국면 수보다 큽니다.</span></div>`
+    : `<div class="empty">진행 기록 없음</div>`;
 
   const book = last.book || {};
   document.getElementById("book").innerHTML = Object.keys(book).length ? table(
@@ -239,6 +307,18 @@ function render() {
     DATA.horizon.map(h => [h.time.slice(5, 16), (h.ai === "X") ? "정오 계열" : "Rapfi", h.plies, h.horizon, `${h.moves_left}수`]), [2, 3])
     : `<div class="empty">없음</div>`;
 
+  const L = DATA.ladder || [];
+  document.getElementById("ladder").innerHTML = L.length ? table(
+    ["시각", "수", "시도", "결과", "걸린 시간", "탐색 작업량 (재방문 포함)", ...(L.some(r => r.distinct != null) ? ["서로 다른 국면"] : []), "새 증명서", "DB 재사용", "직전 단계 대비 작업량"],
+    L.map((r, i) => {
+      const prev = L.slice(0, i).reverse().find(p => p.verified && p.ply === r.ply + 2);
+      const f = prev && r.verified && prev.solver_nodes ? `${(r.solver_nodes / prev.solver_nodes).toFixed(2)}배` : "–";
+      return [r.time.slice(5), r.ply, r.attempt, tag(r.verified, r.verified ? "증명·검증" : (r.note || r.status || "미완료")), dur(r.elapsed_s),
+              fmt(r.solver_nodes), ...(L.some(r => r.distinct != null) ? [r.distinct != null ? `약 ${fmt(r.distinct)}` : "–"] : []),
+              fmt(r.new_certs), fmt(r.db_hits), f];
+    }), [4, 5, 6, 7, 8])
+    : `<div class="empty">아직 기록 없음</div>`;
+
   document.getElementById("log").textContent = run.log_tail.join("\n");
 }
 
@@ -254,7 +334,7 @@ function drawChart(run) {
   const ds = [
     {label: "증명 수", data: prog.map(p => pnv(p.pn)), borderColor: css("--pn"), backgroundColor: css("--pn"), yAxisID: "y", tension: .25, pointRadius: 0, borderWidth: 2, spanGaps: false},
     {label: "반증 수", data: prog.map(p => pnv(p.dn)), borderColor: css("--dn"), backgroundColor: css("--dn"), yAxisID: "y", tension: .25, pointRadius: 0, borderWidth: 2},
-    {label: "검증 통과 부분 증명서", data: prog.map(p => p.certs), borderColor: css("--cert"), backgroundColor: css("--cert"), yAxisID: "y2", tension: .25, pointRadius: 0, borderWidth: 2, borderDash: [5, 4]},
+    {label: "확보한 부분 증명서", data: prog.map(p => (p.certs || 0) + (p.db_hits || 0)), borderColor: css("--cert"), backgroundColor: css("--cert"), yAxisID: "y2", tension: .25, pointRadius: 0, borderWidth: 2, borderDash: [5, 4]},
   ];
   const grid = css("--line"), ink = css("--muted");
   if (chart) { chart.data.labels = labels; chart.data.datasets.forEach((d, i) => d.data = ds[i].data); chart.update("none"); return; }

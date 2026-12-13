@@ -6,3 +6,19 @@ runs/
 .claude/
 games/results/_guide_tmp.txt
 games/results/proof_11x11.txt
+archive/
+
+# training labels (regenerable with games/mnk_labels.py; large)
+games/results/labels/*.jsonl
+games/results/labels/gen_stats.json
+games/results/labels/gen.log
+games/results/runs/*/probes.jsonl
+games/results/runs/*/hll.bin
+
+# large / regenerable outputs and weights
+*.pth
+*.npz
+games/results/proven/
+games/results/selfplay/
+games/results/labels/
+games/nets/*.pth

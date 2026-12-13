@@ -26,6 +26,24 @@
    "nonwin": 63,
    "nonwin_cert": 0,
    "violations": 0
+  },
+  {
+   "game": "(5,5,4) 위협 탐색 솔버",
+   "positions": 300,
+   "win_verified": 130,
+   "win_none": 0,
+   "nonwin": 170,
+   "nonwin_cert": 0,
+   "violations": 0
+  },
+  {
+   "game": "(6,5,4) 위협 탐색 솔버",
+   "positions": 200,
+   "win_verified": 108,
+   "win_none": 0,
+   "nonwin": 92,
+   "nonwin_cert": 0,
+   "violations": 0
   }
  ],
  "fuzz": [
@@ -109,6 +127,38 @@
    "disagree": 0,
    "drawn": true,
    "drawn_accept": 0
+  }
+ ],
+ "replay_rule": [
+  {
+   "game": "(4,4,3)",
+   "positions": 150,
+   "sequences": 320384,
+   "accepted": 3892,
+   "positions_with_accept": 149,
+   "c_checked": 3338,
+   "c_disagree": 0,
+   "unsound": 0
+  },
+  {
+   "game": "(5,5,4)",
+   "positions": 120,
+   "sequences": 777036,
+   "accepted": 341,
+   "positions_with_accept": 39,
+   "c_checked": 1787,
+   "c_disagree": 0,
+   "unsound": 0
+  },
+  {
+   "game": "(6,5,4)",
+   "positions": 80,
+   "sequences": 954528,
+   "accepted": 447,
+   "positions_with_accept": 41,
+   "c_checked": 2092,
+   "c_disagree": 0,
+   "unsound": 0
   }
  ]
 }

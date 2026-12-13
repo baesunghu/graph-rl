@@ -33,7 +33,7 @@ def main():
     rnd = random.Random(int(sys.argv[5]) if len(sys.argv) > 5 else 1)
     tmp = tempfile.mkdtemp()
     sub = os.path.join(tmp, "sub.txt")
-    srv = subprocess.Popen([os.path.join(HERE, "mnk_serve.exe"), str(m), str(n), str(k), "20"], stdin=subprocess.PIPE,
+    srv = subprocess.Popen([os.environ.get("MNK_SERVE", os.path.join(HERE, "mnk_serve.exe")), str(m), str(n), str(k), "20"], stdin=subprocess.PIPE,
                            stdout=subprocess.PIPE, text=True, bufsize=1, env=dict(ENV, SERVE="1", VCF="20", SUBPROOF=sub))
     assert srv.stdout.readline().strip() == "READY"
     tally = {}; bad = []

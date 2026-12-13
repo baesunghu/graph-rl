@@ -24,11 +24,13 @@ def main():
     ap.add_argument("--offsets", default="0,2")
     ap.add_argument("--rapfi-nodes", type=int, default=100000)
     ap.add_argument("--out", default=os.path.join(HERE, "results", "guide_compare_11x11.jsonl"))
+    ap.add_argument("--model", default=JEONGO, help="policy checkpoint for the 정오 candidates")
+    ap.add_argument("--no-rapfi", action="store_true")
     a = ap.parse_args()
     games = {json.loads(l)["time"]: json.loads(l) for l in open(LOG, encoding="utf-8")}
     hz = [json.loads(l) for l in open(HORIZON, encoding="utf-8")]
-    model = bp.Model(JEONGO)
-    rapfi = bp.Rapfi(a.rapfi_nodes)
+    model = bp.Model(a.model)
+    rapfi = None if a.no_rapfi else bp.Rapfi(a.rapfi_nodes)
     tmp = os.path.join(HERE, "results", "_guide_tmp.txt")
     summary = {}
     for h in hz:
@@ -42,9 +44,9 @@ def main():
             pos = mv[:ply]
             p, _ = model.policy(pos)
             top = [(int(i) // bp.N, int(i) % bp.N) for i in sorted(range(len(p)), key=lambda i: -p[i])[:3]]
-            rb = rapfi.best(pos)
+            rb = rapfi.best(pos) if rapfi else None
             cands = {}
-            for name, m in [("jeongo1", top[0]), ("jeongo2", top[1]), ("jeongo3", top[2]), ("rapfi", rb)]:
+            for name, m in [("jeongo1", top[0]), ("jeongo2", top[1]), ("jeongo3", top[2])] + ([("rapfi", rb)] if rb else []):
                 cands.setdefault(m, []).append(name)
             res = {}
             for m, names in cands.items():
@@ -64,7 +66,8 @@ def main():
             for nm, r in res.items():
                 d = summary.setdefault((off, nm), [0, 0, 0.0])
                 d[0] += 1; d[1] += r["result"] == "win"; d[2] += r["sec"] if r["result"] == "win" else 0
-    rapfi.close()
+    if rapfi:
+        rapfi.close()
     print("\nguide      offset  proven / tried   mean seconds when proven")
     for (off, nm), (n, w, t) in sorted(summary.items()):
         print(f"{nm:9s}  h-{off}     {w:3d} / {n:3d}        {t / w if w else float('nan'):.1f}")
