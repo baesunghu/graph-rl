@@ -211,7 +211,8 @@ def train(a, torch, dev):
     rng = np.random.default_rng(int(time.time()))
     opt = torch.optim.Adam(student.parameters(), lr=a.lr)
     student.train(); t0 = time.time(); steps = 0
-    nsp = len(Z); bs = a.batch; nproof = max(1, bs // 4)
+    nsp = len(Z); bs = a.batch; nproof = max(1, int(round(bs * getattr(a, 'proof_frac', 0.25))))
+    pval_w = getattr(a, 'proof_val_w', 0.0)
 
     def enc_batch(boards, tms):
         xs = []
@@ -237,10 +238,10 @@ def train(a, torch, dev):
             x1 = np.stack([enc(sym_board(B[i], s), 'X' if TM[i] == 0 else 'O') for i, s in zip(ids, ss)])
             pi1 = np.stack([sym_pi(PI[i], s) for i, s in zip(ids, ss)])
             pids = rng.integers(len(pd["moves"]), size=nproof)
-            x2, y2 = [], []
+            x2, y2, v2 = [], [], []
             for i in pids:
                 b, mv = H.sym(pd["boards"][i], pd["moves"][i], int(rng.integers(8)))
-                x2.append(enc(b, 'X' if pd["to_move"][i] == 0 else 'O')); y2.append(mv)
+                x2.append(enc(b, 'X' if pd["to_move"][i] == 0 else 'O')); y2.append(mv); v2.append(float(pd["values"][i]))
             x = torch.from_numpy(np.concatenate([x1, np.stack(x2)])).float().to(dev)
             lp, v = student(x)
             with torch.no_grad():
@@ -249,17 +250,18 @@ def train(a, torch, dev):
             pol_sp = -(torch.from_numpy(pi1).to(dev) * lp[:n1]).sum(1).mean()
             pol_pf = F.nll_loss(lp[n1:], torch.tensor(y2, device=dev))
             val = F.mse_loss(v.reshape(-1)[:n1], torch.from_numpy(Z[ids]).to(dev))
+            val_pf = F.mse_loss(v.reshape(-1)[n1:], torch.tensor(v2, device=dev))   # proven result, side to move
             kl = F.kl_div(lp, tlp, log_target=True, reduction="batchmean")
-            loss = pol_sp + a.proof_w * pol_pf + a.val_w * val + a.kl_w * kl
+            loss = pol_sp + a.proof_w * pol_pf + a.val_w * val + pval_w * val_pf + a.kl_w * kl
             opt.zero_grad(); loss.backward(); opt.step(); steps += 1
             if steps % 100 == 0:
-                print(f"step {steps} pol_sp {pol_sp.item():.3f} pol_proof {pol_pf.item():.3f} value {val.item():.3f} kl {kl.item():.3f} ({time.time() - t0:.0f}s)", flush=True)
+                print(f"step {steps} pol_sp {pol_sp.item():.3f} pol_proof {pol_pf.item():.3f} value {val.item():.3f} val_proof {val_pf.item():.3f} kl {kl.item():.3f} ({time.time() - t0:.0f}s)", flush=True)
     trained = sum(1 for l in open(H.LOG, encoding="utf-8") if '"event": "train"' in l) if os.path.exists(H.LOG) else 0
     out = os.path.join(H.NETS, f"hwanghon_v{trained + 1:03d}.pth")
     os.makedirs(H.NETS, exist_ok=True)
     torch.save(student.state_dict(), out)
     H.log({"event": "train", "out": out, "init": init, "steps": steps, "sec": round(time.time() - t0), "samples": int(nsp),
-           "method": "selfplay+proof", "shards": len(shards), "lr": a.lr, "kl_w": a.kl_w, "val_w": a.val_w, "epochs": a.epochs})
+           "method": "selfplay+proof", "shards": len(shards), "lr": a.lr, "kl_w": a.kl_w, "val_w": a.val_w, "epochs": a.epochs, "proof_frac": nproof / bs, "proof_w": a.proof_w, "proof_val_w": pval_w})
     return out
 
 

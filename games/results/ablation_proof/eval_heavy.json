@@ -1,0 +1,50 @@
+{
+ "policy:heavy_vs_v008_proof": {
+  "games": 400,
+  "win": 147,
+  "draw": 90,
+  "loss": 163,
+  "score": 0.48,
+  "sec": 330
+ },
+ "policy:heavy_vs_noproof": {
+  "games": 400,
+  "win": 145,
+  "draw": 102,
+  "loss": 153,
+  "score": 0.49,
+  "sec": 380
+ },
+ "policy:heavy_vs_jeongo": {
+  "games": 400,
+  "win": 177,
+  "draw": 83,
+  "loss": 140,
+  "score": 0.546,
+  "sec": 375
+ },
+ "search16:heavy_vs_v008_proof": {
+  "games": 400,
+  "win": 148,
+  "draw": 98,
+  "loss": 154,
+  "score": 0.492,
+  "sec": 7677
+ },
+ "search16:heavy_vs_noproof": {
+  "games": 400,
+  "win": 147,
+  "draw": 104,
+  "loss": 149,
+  "score": 0.497,
+  "sec": 8489
+ },
+ "search16:heavy_vs_jeongo": {
+  "games": 400,
+  "win": 174,
+  "draw": 82,
+  "loss": 144,
+  "score": 0.537,
+  "sec": 6735
+ }
+}

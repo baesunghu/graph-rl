@@ -1,0 +1,119 @@
+{
+ "heldout": {
+  "jeongo": {
+   "black_move": {
+    "n": 21052,
+    "top1": 0.8605,
+    "top3": 0.939,
+    "value_sign": 0.9876
+   },
+   "black_threat": {
+    "n": 20922,
+    "top1": 0.4212,
+    "top3": 0.7934,
+    "value_sign": 0.9985
+   },
+   "white_defence": {
+    "n": 6213,
+    "top1": 0.6396,
+    "top3": 0.8302,
+    "value_sign": 0.9355
+   }
+  },
+  "v007": {
+   "black_move": {
+    "n": 21052,
+    "top1": 0.8784,
+    "top3": 0.9567,
+    "value_sign": 0.9859
+   },
+   "black_threat": {
+    "n": 20922,
+    "top1": 0.7447,
+    "top3": 0.9575,
+    "value_sign": 0.9985
+   },
+   "white_defence": {
+    "n": 6213,
+    "top1": 0.7043,
+    "top3": 0.8867,
+    "value_sign": 0.953
+   }
+  },
+  "v008_proof": {
+   "black_move": {
+    "n": 21052,
+    "top1": 0.8786,
+    "top3": 0.9572,
+    "value_sign": 0.9885
+   },
+   "black_threat": {
+    "n": 20922,
+    "top1": 0.7645,
+    "top3": 0.9634,
+    "value_sign": 0.9989
+   },
+   "white_defence": {
+    "n": 6213,
+    "top1": 0.7114,
+    "top3": 0.8897,
+    "value_sign": 0.9459
+   }
+  },
+  "noproof": {
+   "black_move": {
+    "n": 21052,
+    "top1": 0.8749,
+    "top3": 0.9549,
+    "value_sign": 0.9863
+   },
+   "black_threat": {
+    "n": 20922,
+    "top1": 0.7148,
+    "top3": 0.9421,
+    "value_sign": 0.9979
+   },
+   "white_defence": {
+    "n": 6213,
+    "top1": 0.6947,
+    "top3": 0.8751,
+    "value_sign": 0.9374
+   }
+  }
+ },
+ "v008_proof_vs_jeongo": {
+  "games": 400,
+  "win": 178,
+  "draw": 80,
+  "loss": 142,
+  "score": 0.545
+ },
+ "noproof_vs_jeongo": {
+  "games": 400,
+  "win": 173,
+  "draw": 94,
+  "loss": 133,
+  "score": 0.55
+ },
+ "noproof_vs_v008_proof": {
+  "games": 400,
+  "win": 148,
+  "draw": 96,
+  "loss": 156,
+  "score": 0.49
+ },
+ "v008_proof_vs_v007": {
+  "games": 400,
+  "win": 152,
+  "draw": 94,
+  "loss": 154,
+  "score": 0.497
+ },
+ "noproof_vs_v007": {
+  "games": 400,
+  "win": 145,
+  "draw": 108,
+  "loss": 147,
+  "score": 0.497
+ }
+}

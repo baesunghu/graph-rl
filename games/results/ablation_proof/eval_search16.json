@@ -1,0 +1,26 @@
+{
+ "noproof_vs_v008_proof": {
+  "games": 400,
+  "win": 161,
+  "draw": 92,
+  "loss": 147,
+  "score": 0.517,
+  "sec": 4524
+ },
+ "v008_proof_vs_jeongo": {
+  "games": 400,
+  "win": 170,
+  "draw": 90,
+  "loss": 140,
+  "score": 0.537,
+  "sec": 4627
+ },
+ "noproof_vs_jeongo": {
+  "games": 400,
+  "win": 181,
+  "draw": 79,
+  "loss": 140,
+  "score": 0.551,
+  "sec": 4302
+ }
+}

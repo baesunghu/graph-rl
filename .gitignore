@@ -22,3 +22,14 @@ games/results/proven/
 games/results/selfplay/
 games/results/labels/
 games/nets/*.pth
+
+# 11x11 quasi-proof work (2026-12-15): large or throwaway outputs
+games/results/linesearch/prove/
+games/results/linesearch/ladder24/
+games/results/linesearch/ladder24h/
+games/results/vct/ab/
+*.log.err
+*.bak_vct
+games/results/rapfi_ab/*/
+games/results/rapfi_ab2/*/
+*.pkl

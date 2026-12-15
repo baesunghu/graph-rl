@@ -73,6 +73,21 @@ class Model:
         p[(b.reshape(-1) != 0)] = 0
         return p, float(v.reshape(-1)[0])
 
+    def values(self, positions):
+        """batched value for the side to move in each position (lists of moves)"""
+        xs = []
+        for moves in positions:
+            b = np.zeros((N, N), np.int8)
+            for i, (r, c) in enumerate(moves):
+                b[r, c] = 1 if i % 2 == 0 else 2
+            xs.append(self.enc(b, 'X' if len(moves) % 2 == 0 else 'O'))
+        out = []
+        with self.torch.inference_mode():
+            for s in range(0, len(xs), 128):
+                x = self.torch.from_numpy(np.stack(xs[s:s + 128])).float().to(self.dev)
+                out.append(self.m(x)[1].reshape(-1).float().cpu().numpy())
+        return np.concatenate(out) if out else np.zeros(0)
+
 
 class GuideSearch:
     """Batched Gumbel-style top-k search with sequential halving for black nodes: policy from the
@@ -256,6 +271,43 @@ class Rapfi:
             self.p.kill()
 
 
+class RapfiPool:
+    """K Rapfi engines answering in background threads, so a deep Rapfi search (millions of
+    nodes) overlaps with the worker solvers' probes instead of stalling the main loop. A black
+    leaf's Rapfi move is requested when its probe is dispatched; expand() later collects it
+    (waiting only if it is not ready). Ordering only: every proof is still certified."""
+    def __init__(self, nodes, k):
+        import queue
+        from concurrent.futures import ThreadPoolExecutor
+        self.engines = queue.Queue()
+        for _ in range(k):
+            self.engines.put(Rapfi(nodes))
+        self.ex, self.fut, self.k = ThreadPoolExecutor(k), {}, k
+
+    def _ask(self, moves):
+        e = self.engines.get()
+        try:
+            return e.best(moves)
+        finally:
+            self.engines.put(e)
+
+    def prefetch(self, moves):
+        key = exact_key(moves)
+        if key not in self.fut:
+            self.fut[key] = self.ex.submit(self._ask, list(moves))
+            return True
+        return False
+
+    def best(self, moves):
+        self.prefetch(moves)
+        return self.fut.pop(exact_key(moves)).result()
+
+    def close(self):
+        self.ex.shutdown(wait=False, cancel_futures=True)
+        while not self.engines.empty():
+            self.engines.get().close()
+
+
 class Solver:
     def __init__(self, tt_log2, vcf, subproof):
         self.args, self.vcf, self.restarts = [os.environ.get("MNK_SERVE", SOLVER), str(N), str(N), str(K), str(tt_log2)], vcf, 0
@@ -358,6 +410,7 @@ class Solver:
 
 VERIFIER = os.path.join(HERE, "verify_proof.exe")
 PY_VERIFIER = os.path.join(HERE, "verify_proof.py")
+VCT_EXE = os.path.join(HERE, "vct.exe")
 
 
 class ProbeWorker:
@@ -411,8 +464,16 @@ def verify(path, moves, python_too=False):
     """run the independent checker(s) on a certificate for the position after `moves`"""
     start = " ".join(f"{r},{c}" for r, c in moves)
     env = dict(os.environ, PATH=r"C:\msys64\mingw64\bin;" + os.environ.get("PATH", ""))
-    outs = [subprocess.run([VERIFIER, path, "--game", f"{N},{N},{K}", "--start", start],
-                           capture_output=True, text=True, env=env).stdout.strip()]
+    def run_c():
+        r = subprocess.run([VERIFIER, path, "--game", f"{N},{N},{K}", "--start", start],
+                           capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+        o = r.stdout.strip()
+        # an empty answer is a failure to RUN the checker (e.g. new processes cannot start once
+        # the console that launched this run is gone), not a verdict: say so, never accept it
+        return o or f"VERIFIER DID NOT RUN rc={r.returncode} stderr={r.stderr.strip()[:200]!r}"
+    outs = [run_c()]
+    if outs[0].startswith("VERIFIER DID NOT RUN"):
+        time.sleep(1); outs = [run_c()]          # one retry; still rejected if it fails again
     if python_too:
         outs.append(subprocess.run([sys.executable, "-I", PY_VERIFIER, path, "--game", f"{N},{N},{K}", "--start", start],
                                    capture_output=True, text=True).stdout.strip())
@@ -662,7 +723,7 @@ class Prover:
         self.a = a
         self.model = Model(a.ckpt)
         print(f"guide net: {a.ckpt}", flush=True)
-        self.value_model = Model(JEONGO) if a.search_sims > 0 and os.path.abspath(a.ckpt) != os.path.abspath(JEONGO) else None
+        self.value_model = Model(JEONGO) if (a.search_sims > 0 or a.white_order) and os.path.abspath(a.ckpt) != os.path.abspath(JEONGO) else None
         self.searcher = GuideSearch(self.model, a.search_sims, a.search_topk, self.value_model) if a.search_sims > 0 else None
         if self.searcher:
             print(f"black moves ranked by Gumbel search ({a.search_sims} sims, top-{a.search_topk}) with the guide net", flush=True)
@@ -671,7 +732,12 @@ class Prover:
         if a.size_order and os.path.exists(sp):
             self.sizer = SizeModel(sp)
             print(f"black moves ordered by predicted proof size ({self.sizer.info})", flush=True)
-        self.rapfi = Rapfi(a.rapfi_nodes)
+        self.rapfi = RapfiPool(a.rapfi_nodes, a.rapfi_pool) if a.rapfi_pool > 0 else Rapfi(a.rapfi_nodes)
+        self.hints = {}
+        if getattr(a, "hints", ""):
+            for l in open(a.hints, encoding="utf-8"):
+                if l.strip():
+                    h = json.loads(l); self.hints.setdefault(h["pos"], []).extend(tuple(m) for m in h["moves"])
         self.certdir = a.certdir
         os.makedirs(self.certdir, exist_ok=True)
         self.db = ProvenDB(a.db)
@@ -690,7 +756,7 @@ class Prover:
             self.pool = ThreadPoolExecutor(a.workers)
             print(f"{a.workers} parallel probe solvers (table 2^{a.worker_tt})", flush=True)
         from concurrent.futures import ThreadPoolExecutor as _TPE
-        self.compact_pool = _TPE(1)
+        self.compact_pool = _TPE(max(1, a.compact_par))
         # distinct positions the solver has searched in this run directory, over all attempts and
         # solver restarts: HyperLogLog registers merged (max) from the solver into hll.bin
         self.hll_path = os.path.join(os.path.dirname(os.path.abspath(a.progress)), "hll.bin") if a.progress else None
@@ -699,8 +765,9 @@ class Prover:
             b = open(self.hll_path, "rb").read()
             if len(b) == len(self.hll):
                 self.hll = bytearray(b)
-        self.compact_queue, self.compact_inflight, self.detached = [], None, set()
+        self.compact_queue, self.compact_inflight, self.detached = [], [], set()
         self.heavy, self.heavy_t = {}, 0.0
+        self.probe_memo = {}       # exact position -> (pn, dn) of an unresolved probe (estimates only)
         self.cache = {}            # "win": exact position -> certificate file; "nowin": canonical key
         self.cache_path = a.cache
         if os.path.exists(a.cache):
@@ -709,10 +776,11 @@ class Prover:
                 if d["status"] == "win" and not (d.get("cert") and os.path.exists(d["cert"])):
                     continue        # a win without its verified certificate is not trusted
                 self.cache[d["key"]] = (d["status"], d.get("cert"))
+        self.vct_fail = set()
         self.stats = dict(probes=0, solver_nodes=0, rapfi=0, net=0, cached=0, certs=0, cert_fail=0,
                           compacted=0, compacted_nodes=0, compact_fail=0, size_calls=0, search_calls=0, five_skips=0,
                           threat_nodes=0, threat_pruned=0, db_hits=0, cert_includes=0,
-                          probe_win=0, probe_nowin=0, probe_unknown=0)
+                          probe_win=0, probe_nowin=0, probe_unknown=0, memo_hits=0, white_value_orders=0)
 
     def settle(self, nd, status, cert=None):
         nd.status, nd.cert = status, cert
@@ -730,7 +798,34 @@ class Prover:
                 f.write(json.dumps({"key": k, "status": status, "cert": cert, "moves": nd.moves,
                                     "time": time.strftime("%Y-%m-%d %H:%M:%S")}) + "\n")
 
-    def quick(self, nd):
+    def vct(self, nd):
+        """C++ threat-space prover (vct.exe, PNS over black threats / exact white refutations) on a
+        black-to-move leaf. Its certificate is checked by the independent verifier before use."""
+        k = exact_key(nd.moves)
+        if k in self.vct_fail: return False
+        path = unique_path(self.certdir, "v", len(nd.moves))
+        start = " ".join(f"{r},{c}" for r, c in nd.moves)
+        try:
+            r = subprocess.run([VCT_EXE, start, path, "30", "16", "30", "2000000", str(self.a.vct_sec)],
+                               capture_output=True, text=True, env=dict(os.environ, VCT_PNS="1"),
+                               stdin=subprocess.DEVNULL, timeout=self.a.vct_sec + 20)
+        except subprocess.TimeoutExpired:
+            self.vct_fail.add(k); return False
+        self.stats["vct_calls"] = self.stats.get("vct_calls", 0) + 1
+        if r.returncode != 0 or not os.path.exists(path):
+            self.vct_fail.add(k); return False
+        ok, outs = verify(path, nd.moves)
+        if not ok:
+            self.stats["vct_rejected"] = self.stats.get("vct_rejected", 0) + 1
+            print(f"VCT CERTIFICATE REJECTED for {nd.moves}: {outs}", flush=True)
+            os.replace(path, path + ".rejected"); self.vct_fail.add(k); return False
+        self.stats["vct_wins"] = self.stats.get("vct_wins", 0) + 1
+        d = self.db.add(nd.moves, path)
+        self.pin_all(d["id"], nd.moves)
+        self.settle(nd, "win", path)
+        return True
+
+    def quick(self, nd, vct=False):
         """cheap checks for a fresh node: five on board, full board, cache. True if settled."""
         if won(nd.moves):   # the side that just moved made five
             self.settle(nd, "win" if len(nd.moves) % 2 == 1 else "nowin"); return True
@@ -755,6 +850,8 @@ class Prover:
                 self.stats["db_hits"] += 1
                 self.settle(nd, "win", hit)                    # remembered: the next visit is a cache hit
                 return True
+        if vct and nd.black and self.a.vct_sec > 0 and self.vct(nd):
+            return True
         return False
 
     def certify(self, nd, pending=None):
@@ -802,7 +899,7 @@ class Prover:
 
     def probe(self, nd):
         """short df-pn probe of a node (done lazily, when the search first selects it)."""
-        if nd.status is not None or self.quick(nd):
+        if nd.status is not None or self.quick(nd, vct=True):
             return
         res, pn, dn, nodes = self.solver.query(nd.moves, self.probe_sec(nd))
         self.apply_probe(nd, res, pn, dn, nodes, None)
@@ -832,6 +929,8 @@ class Prover:
         # keep the solver's estimates, scaled down so that one book node is "worth" a few leaves
         nd.pn = max(1, pn // self.a.scale); nd.dn = max(1, dn // self.a.scale)
         nd.probe = (pn, dn)
+        if res not in ("win", "nowin"):
+            self.probe_memo[exact_key(nd.moves)] = (pn, dn)
 
     def candidates(self, nd):
         """ordered candidate moves: black -> Rapfi + model top moves first; white -> all, model order."""
@@ -845,11 +944,24 @@ class Prover:
             if seq:                      # only the defences need children; the X record covers the rest
                 nd.seq = seq; ks = set(keep); self.stats["threat_nodes"] += 1
                 self.stats["threat_pruned"] += len(legal) - len(ks)
-                return [m for m in legal if m in ks], []
+                legal = [m for m in legal if m in ks]
+            if self.a.white_order and len(legal) > 1:
+                # hardest replies first: lowest value for black (to move after the reply). A
+                # refutation is found sooner and the work goes where the proof is hard. Order only.
+                vm = self.value_model or self.model
+                v = vm.values([nd.moves + [m] for m in legal]); self.stats["white_value_orders"] += 1
+                legal = [m for _, _, m in sorted(zip(v, range(len(legal)), legal))]
             return legal, []
         first = []
+        # optional external hints (e.g. Rapfi multi-PV at a large node budget) for this exact
+        # position: tried before anything else. Ordering only; every proof is still verified.
+        for m in self.hints.get(" ".join(f"{r},{c}" for r, c in nd.moves), []):
+            if m not in occupied and m not in first:
+                first.append(m); self.stats["hint_moves"] = self.stats.get("hint_moves", 0) + 1
+        if first and self.a.hints_only:      # restrict this position to the hinted moves (sound: fewer
+            return first, []                  # black options can only make a proof harder, never wrong)
         rb = self.rapfi.best(nd.moves); self.stats["rapfi"] += 1
-        if rb not in occupied:
+        if rb not in occupied and rb not in first:
             first.append(rb)
         if self.searcher is not None:      # 황혼 with Gumbel search ranks the moves next to Rapfi
             ps = self.searcher.policy(nd.moves); self.stats["search_calls"] += 1
@@ -969,7 +1081,7 @@ class Prover:
             if nd.kids is not None:        # every open child is in flight: skip this subtree for now
                 taken.add(id(nd)); continue
             if nd.probe is None:
-                if self.quick(nd):
+                if self.quick(nd, vct=True):
                     for x in reversed(path): self.update(x)
                     continue
                 return nd, path
@@ -996,6 +1108,12 @@ class Prover:
             if got is None:
                 break
             nd, path = got
+            m = self.probe_memo.get(exact_key(nd.moves))
+            if m is not None:                    # same position already probed elsewhere in the book:
+                self.stats["memo_hits"] += 1     # reuse its estimate (ordering only), no solver call
+                nd.pn, nd.dn, nd.probe = max(1, m[0] // self.a.scale), max(1, m[1] // self.a.scale), m
+                for x in reversed(path): self.update(x)
+                taken.add(id(nd)); continue
             w = self.idle.pop()
             taken.add(id(nd))
             self.inflight[self.pool.submit(w.run, nd.moves, self.probe_sec(nd), self.a.cert_sec)] = (nd, path, w)
@@ -1026,6 +1144,10 @@ class Prover:
                 continue
             if nd.status is None:
                 self.apply_probe(nd, res, pn, dn, nodes, pending)
+                # still open after its probe: it will be expanded, so ask Rapfi for its move now
+                # (only such leaves, so the engines are not spent on leaves the probe settles)
+                if nd.status is None and nd.black and isinstance(self.rapfi, RapfiPool) and self.rapfi.prefetch(nd.moves):
+                    self.stats["rapfi_prefetch"] = self.stats.get("rapfi_prefetch", 0) + 1
             elif pending:
                 try: os.remove(pending)
                 except OSError: pass
@@ -1220,14 +1342,16 @@ class Prover:
         return n
 
     def process_compactions(self, budget_sec=0.2):
+        """turn settled-won subtrees into one verified certificate each; up to --compact-par
+        verifications run at once in the compact pool (writing stays on the main thread)"""
         t0 = time.time()
-        if self.compact_inflight is not None:
-            fut, nd, path, size = self.compact_inflight
+        still = []
+        for item in self.compact_inflight:
+            fut, nd, path, size = item
             if not fut.done():
-                return
-            self.compact_inflight = None
+                still.append(item); continue
             ok, outs = fut.result()
-            if ok and nd.status == "win" and nd.cert is None:
+            if ok and nd.status == "win" and nd.cert is None and id(nd) not in self.detached:
                 stack = list(nd.kids or [])          # nodes below are detached now: never compact them
                 while stack:
                     x = stack.pop(); self.detached.add(id(x)); stack.extend(x.kids or [])
@@ -1241,11 +1365,13 @@ class Prover:
                 print(f"COMPACTION REJECTED for {nd.moves}: {outs}", flush=True)
                 try: os.replace(path, path + ".rejected")
                 except OSError: pass
-        if not self.compact_queue and self.compact_inflight is None:
+        self.compact_inflight = still
+        if not self.compact_queue and not self.compact_inflight:
             self.detached.clear()
-        while self.compact_queue and self.compact_inflight is None and time.time() - t0 < budget_sec:
+        busy = {id(x[1]) for x in self.compact_inflight}
+        while self.compact_queue and len(self.compact_inflight) < self.a.compact_par and time.time() - t0 < budget_sec:
             nd = self.compact_queue.pop()          # newest first: a parent settles after its children
-            if nd.status != "win" or nd.cert is not None or not nd.kids or id(nd) in self.detached:
+            if nd.status != "win" or nd.cert is not None or not nd.kids or id(nd) in self.detached or id(nd) in busy:
                 continue
             size = self._subtree_size(nd, 10 ** 9)
             if size < self.a.compact_min:
@@ -1256,7 +1382,8 @@ class Prover:
                 self.write_certificate(nd, path, check=False)
             except RuntimeError as e:
                 print(f"compaction skipped for {nd.moves}: {e}", flush=True); continue
-            self.compact_inflight = (self.compact_pool.submit(verify, path, list(nd.moves)), nd, path, size)
+            self.compact_inflight.append((self.compact_pool.submit(verify, path, list(nd.moves)), nd, path, size))
+            busy.add(id(nd))
 
     def enqueue_settled(self, root):
         """after loading a checkpoint: queue every settled-won subtree whose parent is still open"""
@@ -1431,6 +1558,7 @@ def main():
     ap.add_argument("--k", type=int, default=3, help="black candidates per widening step")
     ap.add_argument("--scale", type=int, default=50, help="divide solver pn/dn by this for the book level")
     ap.add_argument("--rapfi-nodes", type=int, default=100000)
+    ap.add_argument("--rapfi-pool", type=int, default=0, help="Rapfi engines answering in background, requested when a black leaf is probed (0 = one engine, called inline)")
     ap.add_argument("--tt", type=int, default=25)
     ap.add_argument("--vcf", type=int, default=20)
     ap.add_argument("--ckpt", default=None,
@@ -1448,13 +1576,18 @@ def main():
     ap.add_argument("--size-pool", type=int, default=8, help="black moves scored by the proof-size head")
     ap.add_argument("--search-sims", type=int, default=0, help="Gumbel search simulations of the guide net at black nodes (0 = raw policy)")
     ap.add_argument("--search-topk", type=int, default=8, help="Gumbel search: root moves considered")
+    ap.add_argument("--compact-par", type=int, default=2, help="compaction verifications running at once")
     ap.add_argument("--compact-min", type=int, default=20, help="compact settled subtrees with at least this many nodes")
+    ap.add_argument("--hints", default="", help="jsonl of {pos: 'r,c ...', moves: [[r,c],...]}: black moves tried first at those exact positions")
+    ap.add_argument("--vct-sec", type=float, default=0, help="seconds for the C++ threat-space prover (vct.exe) on each probed black leaf (0 = off)")
+    ap.add_argument("--hints-only", type=int, default=0, help="1: at hinted positions use only the hinted black moves")
     ap.add_argument("--checkpoint", default=None, help="book-tree checkpoint file (default: book.pkl next to --progress)")
     ap.add_argument("--checkpoint-min", type=float, default=20, help="minutes between checkpoints")
     ap.add_argument("--probe-black", type=float, default=1.5, help="probe seconds at black-to-move leaves (0 = --probe)")
     ap.add_argument("--probe-white", type=float, default=0.3, help="probe seconds at white-to-move leaves (0 = --probe)")
     ap.add_argument("--workers", type=int, default=6, help="extra solver processes probing book leaves in parallel (0 = one at a time)")
     ap.add_argument("--worker-tt", type=int, default=23, help="log2 table size of each worker solver")
+    ap.add_argument("--white-order", type=int, default=0, help="1: white replies ordered hardest first (lowest black value by the value net)")
     ap.add_argument("--threat-first", type=int, default=0, help="1: black candidates that make a four / three first (after Rapfi's move)")
     ap.add_argument("--k-first", type=int, default=0, help="black candidates added at expansion (0 = --k); the rest join by --widen-pn or when all fail")
     ap.add_argument("--widen-pn", type=float, default=0, help="lazy widening: add the next black candidate when the best open one has pn > this x (#kids); 0 = off")
