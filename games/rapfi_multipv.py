@@ -5,7 +5,7 @@ Fresh engine per position; an engine that dies is recorded as an error instead o
 Usage: python rapfi_multipv.py --game results/runs/game_x.txt --plies 19-61 --nodes 100000000 --k 5"""
 import argparse, json, os, re, subprocess, threading, queue, time
 D = r"C:\Users\My PC\Desktop\final\engines\rapfi"
-N = 11
+N = int(os.environ.get("RAPFI_N", "11"))   # board size
 COLS = "ABCDEFGHIJK"
 
 def sq(tok):  # "D2" -> (r, c) with r = number-1, c = letter index

@@ -4,7 +4,7 @@ Usage: python games/rapfi_game.py [--sec 60] [--threads 4] [--start "5,5 ..."]""
 import argparse, os, subprocess, time
 D = r"C:\Users\My PC\Desktop\final\engines\rapfi"
 HERE = os.path.dirname(os.path.abspath(__file__))
-N = 11
+N = int(os.environ.get("RAPFI_N", "11"))   # board size (RAPFI_N=9 for 9x9)
 
 def five(moves):
     me = moves[len(moves) - 1]; side = (len(moves) - 1) % 2
@@ -32,7 +32,7 @@ for c in ("INFO rule 0", f"INFO timeout_turn {a.sec * 1000}", "INFO timeout_matc
     send(c)
 moves = [tuple(map(int, x.split(","))) for x in a.start.split()]
 tag = time.strftime("%Y%m%d_%H%M%S")
-out = os.path.join(HERE, "results", "runs", (f"game_rapfi_B{a.nodes_black // 1000000}M_W{a.nodes_white // 1000000}M_{tag}.txt" if a.nodes_black else f"game_rapfimax{a.nodes // 1000000 or a.sec}{'M' if a.nodes else 's'}_{tag}.txt")); logf = open(out.replace(".txt", ".log"), "w", encoding="utf-8")
+out = os.path.join(HERE, "results", "runs", ("" if N == 11 else f"n{N}_") + (f"game_rapfi_B{a.nodes_black // 1000000}M_W{a.nodes_white // 1000000}M_{tag}.txt" if a.nodes_black else f"game_rapfimax{a.nodes // 1000000 or a.sec}{'M' if a.nodes else 's'}_{tag}.txt")); logf = open(out.replace(".txt", ".log"), "w", encoding="utf-8")
 print("writing", out, flush=True)
 while len(moves) < N * N:
     me = len(moves) % 2

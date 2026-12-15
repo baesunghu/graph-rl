@@ -17,7 +17,8 @@
 
 #define MAXC 256
 #define MAXL 2048
-static int M, N, K, C, L, WEAK;  /* WEAK: only the first player (0) can win; a weak draw implies a draw */
+static int M, N, K, C, L, WEAK;
+static int ES = 0, ESORD = 0; static long long es_hits = 0;   /* ES=1: Erdos-Selfridge breaker-win cutoff in weak mode */  /* WEAK: only the first player (0) can win; a weak draw implies a draw */
 static int line_cells[MAXL][16];
 static int cell_lines[MAXC][64], ncl[MAXC];
 static int cnt[2][MAXL];          /* stones of each player in each line */
@@ -157,6 +158,50 @@ static int vcf(int p, int depth) {
     return 0;
 }
 
+/* Erdos-Selfridge family of breaker-win (weak draw) tests; 1 = player 0 can never complete a line.
+   Used by both alpha-beta (solve) and df-pn (dfpn_leaf_compute). */
+static int es_cut(int p) {   /* Erdos-Selfridge: maker = player 0, breaker = player 1 (the weak game is maker-breaker).
+                           S = sum over lines with no breaker stone of 2^(maker stones) = 2^K * sum 2^-(cells still needed).
+                           Breaker wins (weak draw) if sum < 1/2 with maker to move, < 1 with breaker to move. */
+        long long S = 0, lim = p == 0 ? (1LL << (K - 1)) : (1LL << K);
+        for (int l = 0; l < L; l++) if (cnt[1][l] == 0) S += 1LL << cnt[0][l];
+        if (S < lim) return 1;
+        if (ES >= 2) {   /* the same criterion one move ahead: a cell's weight g(c) = sum over its breaker-free lines of 2^(maker stones) */
+            long long gmax = 0;
+            for (int c = 0; c < C; c++) if (board[c] < 0) {
+                long long g = 0;
+                for (int i = 0; i < ncl[c]; i++) { int l = cell_lines[c][i]; if (cnt[1][l] == 0) g += 1LL << cnt[0][l]; }
+                if (g > gmax) gmax = g;
+            }
+            /* maker to move: every maker move c gives S + g(c) <= S + gmax with breaker to move -> need < 2^K.
+               breaker to move: its best move removes gmax, leaving S - gmax with maker to move -> need < 2^(K-1). */
+            if (p == 0 ? S + gmax < (1LL << K) : S - gmax < (1LL << (K - 1))) return 1;
+        }
+        if (ES >= 3) {   /* split the breaker-free lines into components that share no empty cell (a maker-breaker
+                            sum): breaker answers every maker move inside the same component, so if each component
+                            alone has potential < 2^(K-1) with maker moving first there, breaker wins the whole game */
+            static int par[MAXC]; static long long cs[MAXC];
+            for (int c = 0; c < C; c++) { par[c] = c; cs[c] = 0; }
+            static int anchor[MAXL]; int nl = 0;
+            for (int l = 0; l < L; l++) if (cnt[1][l] == 0) {
+                int first = -1;
+                for (int j = 0; j < K; j++) { int c = line_cells[l][j]; if (board[c] >= 0) continue;
+                    int a = c; while (par[a] != a) a = par[a] = par[par[a]];
+                    if (first < 0) first = a; else if (a != first) { par[a] = first; } }
+                anchor[nl++] = first;   /* -1 cannot happen: a full breaker-free line is a maker five */
+            }
+            int ok = 1, k2 = 0;
+            for (int l = 0; l < L && ok; l++) if (cnt[1][l] == 0) {
+                int a = anchor[k2++]; if (a < 0) { ok = 0; break; }
+                while (par[a] != a) a = par[a];
+                cs[a] += 1LL << cnt[0][l];
+                if (cs[a] >= (1LL << (K - 1))) ok = 0;
+            }
+            if (ok) return 1;
+        }
+        return 0;
+}
+
 static int solve(int p, int empties, int alpha, int beta) {
     nodes++;
     int c1;
@@ -166,6 +211,7 @@ static int solve(int p, int empties, int alpha, int beta) {
     if (no == 2) return -1;
     if (VCFD && no == 0 && beta > 0 && (!WEAK || p == 0)) {   /* tried after the TT would miss nothing: VCF result is exact */
         vcf_calls++; vcf_budget = VCFN; if (vcf(p, VCFD)) { vcf_hits++; return 1; } }
+    if (WEAK && ES && es_cut(p)) { es_hits++; return 0; }
     if (beta > 0 && (WEAK && p == 1 ? 1 : pairing(p, empties))) { beta = 0; if (alpha >= 0) return 0; }   /* p cannot win */
     if (alpha < 0 && (WEAK && p == 0 ? 1 : pairing(!p, empties))) { alpha = 0; if (beta <= 0) return 0; } /* p cannot lose */
     TT *e = &tt[hsh & ttmask];
@@ -184,7 +230,9 @@ static int solve(int p, int empties, int alpha, int beta) {
             int s = 0, live = 0;
             for (int i = 0; i < ncl[c]; i++) { int l = cell_lines[c][i];
                 if (cnt[!p][l] == 0 && (!WEAK || p == 0)) { live = 1; s += 1 + 4 * cnt[p][l] * cnt[p][l]; }
-                if (cnt[p][l] == 0 && (!WEAK || p == 1)) { live = 1; s += 1 + 3 * cnt[!p][l] * cnt[!p][l]; } }
+                if (cnt[p][l] == 0 && (!WEAK || p == 1)) { live = 1;
+                    /* ESORD: breaker orders by the Erdos-Selfridge potential it removes, sum 2^(maker stones) */
+                    s += (WEAK && ESORD) ? (1 << (2 * cnt[!p][l])) : 1 + 3 * cnt[!p][l] * cnt[!p][l]; } }
             if (live) { moves[nm] = c; sc[nm++] = s; }
         }
         if (nm == 0) return 0;  /* no open line for anyone */
@@ -295,6 +343,7 @@ static int dfpn_leaf_compute(int p, int empties, int *moves, int *nm, int checke
     if (!checked) {
         if (no == 2) return (!p) == ATT;
         if (pairing(ATT, empties)) return 0;                     /* ATT can never complete a line */
+        if (WEAK && ES && ATT == 0 && es_cut(p)) { es_hits++; return 0; }   /* Erdos-Selfridge: weak draw */
         if (VCFD && no == 0 && (!WEAK || p == 0)) { vcf_calls++; vcf_budget = VCFN; if (vcf(p, VCFD)) { vcf_hits++; return p == ATT; } }
     }
     *nm = 0;
@@ -452,6 +501,16 @@ static void mid(int p, int empties, uint32_t thphi, uint32_t thdelta) {
 }
 
 /* value for player ATT at the root (player 0 to move): 1 win, 0 not */
+static int dfpn_root_at(int att, int p, int empties) {   /* from the current board, p to move */
+    ATT = att;
+    for (uint64_t i = 0; i <= ttmask; i++) dt[i].key = 0;
+    dft0 = clock(); dfabort = 0;
+    mid(p, empties, INF, INF);
+    uint32_t phi, delta; lookup(p, &phi, &delta);
+    if (dfabort) { printf("df-pn (ATT=%d) stopped after %.0fs: root pn/dn (to-move view) = %u / %u, nodes=%lld\n",
+                          att, DFSEC, phi, delta, dfpn_nodes); exit(2); }
+    return (phi == 0) == (p == ATT);   /* phi = 0: the side to move gets its way */
+}
 static int dfpn_root(int att) {
     ATT = att;
     for (uint64_t i = 0; i <= ttmask; i++) dt[i].key = 0;
@@ -715,6 +774,8 @@ int main(int argc, char **argv) {
     M = atoi(argv[1]); N = atoi(argv[2]); K = atoi(argv[3]);
     int tl = argc > 4 ? atoi(argv[4]) : 25;
     WEAK = argc > 5 ? atoi(argv[5]) : 0;
+    { const char *v = getenv("ES"); if (v) ES = atoi(v); }
+    { const char *v = getenv("ESORD"); if (v) ESORD = atoi(v); }
     { const char *v = getenv("VCF"); if (v) VCFD = atoi(v); }   /* VCF=<depth> enables the VCF search */
     { const char *v = getenv("VCF_NODES"); if (v) VCFN = atoll(v); }
     { const char *v = getenv("CHILD_CACHE"); if (v) CHILD_CACHE = atoi(v); }
@@ -759,6 +820,17 @@ int main(int argc, char **argv) {
         free(tt); dt = calloc(1ULL << tl, sizeof(DT));
         if (getenv("DFPN_RANK")) DFR = atoi(getenv("DFPN_RANK"));
         if (getenv("DFPN_SEC")) DFSEC = atof(getenv("DFPN_SEC"));
+        if (getenv("START")) {   /* DFPN with START: weak/strong value of that position, player 0 = first player */
+            const char *s0 = getenv("START"); int n = 0;
+            while (*s0) { while (*s0 == ' ') s0++; if (!*s0) break;
+                char *e; int r = (int)strtol(s0, &e, 10); if (*e != ',') break; s0 = e + 1;
+                int c = (int)strtol(s0, &e, 10); s0 = e; place(r * N + c, n & 1); n++; }
+            int w = dfpn_root_at(0, n & 1, C - n);
+            printf("EXACT %s\n", w ? "black_wins" : (WEAK ? "draw" : "black_cannot_win"));
+            printf("STATS dfpn %s stones=%d nodes=%lld es %lld %.2fs\n", WEAK ? "weak" : "strong", n, dfpn_nodes, es_hits,
+                   (double)(clock() - t0) / CLOCKS_PER_SEC);
+            return 0;
+        }
         if (dfpn_root(0)) { v = 1;
             if (getenv("PROOF")) write_proof(getenv("PROOF"), 0, C); }   /* PROOF=<file>: certificate of the win */
         else if (WEAK) v = 0;
@@ -772,6 +844,9 @@ int main(int argc, char **argv) {
         int rp = n & 1, vv = solve(rp, C - n, -1, 1);
         int black = rp == 0 ? vv : -vv;   /* value for player 0 */
         printf("EXACT %s\n", black > 0 ? "black_wins" : black < 0 ? "white_wins" : "draw");
+        printf("STATS %s stones=%d nodes=%lld pairing %lld/%lld vcf %lld/%lld es %lld %.2fs\n", WEAK ? "weak" : "strong", n, nodes,
+               pair_hits, pair_calls, vcf_hits, vcf_calls, es_hits, (double)(clock() - t0) / CLOCKS_PER_SEC);
+        fflush(stdout);
         /* ALLMOVES=1: also the exact value of every legal move, for the side to move
            ("MOVE r,c v", v = +1 win / 0 draw / -1 loss); training labels, not used by any proof */
         if (getenv("ALLMOVES") && atoi(getenv("ALLMOVES")) && n < C) {
@@ -786,7 +861,7 @@ int main(int argc, char **argv) {
         }
         return 0;
     } else v = solve(0, C, -1, 1);
-    printf("%s(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  vcf %lld/%lld  syms=%d  net_calls=%lld  %.1fs\n", WEAK ? "weak " : "", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
-           nodes, pair_hits, pair_calls, vcf_hits, vcf_calls, NS, net_calls, (double)(clock() - t0) / CLOCKS_PER_SEC);
+    printf("%s(%d,%d,%d): %s  nodes=%lld  pairing %lld/%lld  vcf %lld/%lld  syms=%d  net_calls=%lld  es=%lld  %.1fs\n", WEAK ? "weak " : "", M, N, K, v > 0 ? "first player wins" : v < 0 ? "second player wins" : "draw",
+           nodes, pair_hits, pair_calls, vcf_hits, vcf_calls, NS, net_calls, es_hits, (double)(clock() - t0) / CLOCKS_PER_SEC);
     return 0;
 }
